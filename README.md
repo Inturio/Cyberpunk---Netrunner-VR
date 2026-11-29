@@ -106,7 +106,7 @@ Download **one** archive from [GitHub Releases](https://github.com/Inturio/Cyber
 
 | Package | Target VR Port | Lua Host Path | Notes |
 | :--- | :--- | :--- | :--- |
-| **`Netrunner-VR-0.2.5.5-CET.zip`** *(Main)* | **Rust VR Port `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Requires standalone **Cyber Engine Tweaks**. Tested on Quest 3 with Cyberpunk 2.50 & CET 1.38.1. |
+| **`Netrunner-VR-V1.0.1.zip`** *(Main)* | **Rust VR Port `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Requires standalone **Cyber Engine Tweaks**. Tested on Quest 3 with Cyberpunk 2.50 & CET 1.38.1. |
 | **`Netrunner-VR.zip`** *(Legacy)* | **VR Port `0.2.45`** | `red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR/` | Uses VR Port `0.2.45`'s built-in Lua host. |
 
 ### Requirements
