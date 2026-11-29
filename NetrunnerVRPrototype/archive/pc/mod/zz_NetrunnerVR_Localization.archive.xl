@@ -1,0 +1,21 @@
+localization:
+  onscreens:
+    en-us: netrunnervr\localization\en-us.json
+    ar-ar: netrunnervr\localization\ar-ar.json
+    cz-cz: netrunnervr\localization\cz-cz.json
+    de-de: netrunnervr\localization\de-de.json
+    es-es: netrunnervr\localization\es-es.json
+    es-mx: netrunnervr\localization\es-mx.json
+    fr-fr: netrunnervr\localization\fr-fr.json
+    hu-hu: netrunnervr\localization\hu-hu.json
+    it-it: netrunnervr\localization\it-it.json
+    jp-jp: netrunnervr\localization\jp-jp.json
+    kr-kr: netrunnervr\localization\kr-kr.json
+    pl-pl: netrunnervr\localization\pl-pl.json
+    pt-br: netrunnervr\localization\pt-br.json
+    ru-ru: netrunnervr\localization\ru-ru.json
+    th-th: netrunnervr\localization\th-th.json
+    tr-tr: netrunnervr\localization\tr-tr.json
+    ua-ua: netrunnervr\localization\ua-ua.json
+    zh-cn: netrunnervr\localization\zh-cn.json
+    zh-tw: netrunnervr\localization\zh-tw.json

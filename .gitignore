@@ -1,0 +1,30 @@
+# Build artifacts
+build/
+build.*/
+*.tmp
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.*
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+
+# Logs & caches
+*.log
+__pycache__/
+.pytest_cache/
+node_modules/
+
+# OS & editor files
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.vs/
