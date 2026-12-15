@@ -78,8 +78,46 @@ function Reticle.new()
 end
 
 function Reticle:hide()
+    self:restoreCompact()
     restorePanel(self.nativePanel)
     self.nativePanel = nil
+end
+
+local function sameScale(a, b)
+    return a.X == b.X and a.Y == b.Y
+end
+
+function Reticle:restoreCompact()
+    local saved = self.compactPanel
+    self.compactPanel = nil
+    if saved and live(saved.root) and sameScale(saved.root:GetScale(), saved.applied) then
+        saved.root:SetScale(saved.original)
+        saved.root:FlagForVisualInvalidation()
+    end
+end
+
+function Reticle:compact(controller)
+    restorePanel(self.nativePanel)
+    self.nativePanel = nil
+    local ok, err = pcall(function()
+        local root = live(controller) and controller:GetRootWidget()
+        local saved = self.compactPanel
+        if saved and (saved.root ~= root or not live(root) or not root:IsVisible()) then
+            self:restoreCompact()
+            saved = nil
+        end
+        if not live(root) or not root:IsVisible() then return end
+        local scale = root:GetScale()
+        if saved and sameScale(scale, saved.applied) then return end
+        local applied = vector(scale.X * 0.62, scale.Y * 0.62)
+        self.compactPanel = { root = root, original = scale, applied = applied }
+        root:SetScale(applied)
+        root:FlagForVisualInvalidation()
+    end)
+    if not ok and self.compactError ~= tostring(err) then
+        self.compactError = tostring(err)
+        spdlog.info("Panneau classique compact indisponible · " .. self.compactError)
+    end
 end
 
 -- With a view, the native panel is hidden (its controller and selection stay active); without one,

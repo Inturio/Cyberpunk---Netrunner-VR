@@ -1,0 +1,12 @@
+{
+  "file_format_version": "1.0.0",
+  "api_layer": {
+    "name": "XR_APILAYER_NETRUNNER_scanner_gaze",
+    "library_path": ".\\NetrunnerVREyeGaze.dll",
+    "api_version": "1.0",
+    "implementation_version": "1",
+    "description": "Shares the VR Port's OpenXR gaze direction with the Netrunner VR scanner",
+    "enable_environment": "NETRUNNER_VR_ENABLE_PROTON_GAZE",
+    "disable_environment": "NETRUNNER_VR_DISABLE_PROTON_GAZE"
+  }
+}

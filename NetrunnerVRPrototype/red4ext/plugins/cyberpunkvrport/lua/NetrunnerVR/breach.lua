@@ -262,7 +262,7 @@ local function stop(reason, retainCable, resultPending)
         local ok, err = pcall(function() request.player:NetrunnerVRBreachEndWorld(request.device) end)
         if not ok then spdlog.warning("Mini-jeu · fermeture du contrôleur · " .. tostring(err)) end
         local keepPlug = retainCable == true or (old ~= nil and (old.finishing ~= nil or old.resultTime ~= nil))
-        local notified, queued = pcall(disconnect, request.device, keepPlug, resultPending)
+        local notified, queued = pcall(disconnect, request.device, keepPlug, resultPending, old and old.finishing ~= nil)
         if not notified then spdlog.warning("Mini-jeu · fermeture du lien · " .. tostring(queued)) end
         spdlog.info("Mini-jeu · écran fermé · " .. tostring(reason or "fermeture demandée")
             .. (notified and queued and (keepPlug and " · retrait manuel du câble attendu" or " · retour du câble demandé") or ""))
@@ -1065,7 +1065,7 @@ function Breach.update(player, elapsed, device, phase, freezeWorld)
     return false
 end
 
-function Breach.shutdown(device, reason)
+function Breach.shutdown(device, reason, keepRouting)
     if device and Theme.live(routedPlayer) and not (attempt and attempt.routed) then
         pcall(function()
             if routedPlayer:NetrunnerVRBreachOwnsRequest(device) then
@@ -1074,8 +1074,13 @@ function Breach.shutdown(device, reason)
         end)
     end
     stop(attempt and attempt.routed and (reason or "arrêt du module") or nil)
-    if routedPlayer then pcall(function() routedPlayer:NetrunnerVRBreachEnableRouting(false) end) end
-    attempt, routedPlayer, routedPlayerKey = nil, nil, nil
+    attempt = nil
+    -- An accepted external jack can still be playing its animation or progress bar. When an
+    -- overlay is open, catch that delayed request and cancel it instead of opening fullscreen.
+    if not keepRouting then
+        if routedPlayer then pcall(function() routedPlayer:NetrunnerVRBreachEnableRouting(false) end) end
+        routedPlayer, routedPlayerKey = nil, nil
+    end
     reap(0)
 end
 

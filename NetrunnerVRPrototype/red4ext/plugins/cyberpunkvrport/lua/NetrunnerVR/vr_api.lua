@@ -9,6 +9,7 @@ local legacy = {
     NetrunnerVRBreachScene = function() return NetrunnerVRBreachScene end,
     NetrunnerVRBreachSceneRunning = function() return NetrunnerVRBreachSceneRunning end,
     NetrunnerVRBreachSelectNative = function() return NetrunnerVRBreachSelectNative end,
+    NetrunnerVREyeGaze = function() return NetrunnerVREyeGaze end,
     SetVRDiagCapture = function() return SetVRDiagCapture end,
     SetVRHapticPulse = function() return SetVRHapticPulse end,
     VRBodyBonePos = function() return VRBodyBonePos end,

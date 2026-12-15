@@ -6,7 +6,7 @@ local Wrist = require("wrist")
 local Reticle = require("reticle")
 local TargetDetails = require("target_details")
 local TargetLock = require("target_lock")
-local V = require("personal_link_math")
+local ExternalWheel = require("personal_link_wheel")
 -- The physical personal link lives in its own modules; the HUD keeps working without them.
 local linkLoaded, Link, linkError = pcall(require, "personal_link")
 if not linkLoaded or type(Link) ~= "table" then
@@ -17,6 +17,11 @@ local breachLoaded, Breach, breachError = pcall(require, "breach")
 if not breachLoaded or type(Breach) ~= "table" then
     spdlog.warning("Intrusion VR indisponible · " .. tostring(breachError or Breach))
     Breach = nil
+end
+local deviceViewLoaded, DeviceView = pcall(require, "device_view")
+if not deviceViewLoaded or type(DeviceView) ~= "table" then
+    spdlog.info("Masquage de l’appareil contrôlé indisponible · " .. tostring(DeviceView))
+    DeviceView = nil
 end
 local linkGripHold = false
 local gripBlocked = false
@@ -49,6 +54,8 @@ local detailsFailed = false
 local scannerRayAge = 0
 local aimHud, aimAge = nil, 0
 local aimFailed = false
+local readEyeGaze, usingEyeGaze
+local gazeProbeFailed = false
 local stickPlayer, stickPlayerKey
 local stickFallback, stickPress
 local stickPressedType, stickReleasedType
@@ -141,7 +148,16 @@ local function rememberSelection(row)
 end
 
 local function linkConnected()
-    return Link and Link.breachDevice() ~= nil
+    return Link and (Link.breachDevice() ~= nil or Link.externalActive())
+end
+
+local function compactScannerActive()
+    if settings.classicCompact then return true end
+    local player = Game.GetPlayer()
+    if not live(player) then return false end
+    local psm = player:GetPlayerStateMachineBlackboard()
+    local key = Game.GetAllBlackboardDefs().PlayerStateMachine.IsControllingDevice
+    return live(psm) and key ~= nil and psm:GetBool(key)
 end
 
 local function readScanner()
@@ -224,12 +240,15 @@ end
 -- slots (wrist.lua slotAngle: first slot at the top, clockwise). Returns the 0-based row and the distance.
 local function radialRow(radial)
     local p = Native.VRHandRawWorld(hand)
-    local right, up = viewAxes()
+    local right, up, forward = viewAxes()
     if not p or p.w < 0.5 or not right then return nil end
     local origin = radial.origin
     local dx, dy, dz = p.x - origin[1], p.y - origin[2], p.z - origin[3]
+    if radial.floating and math.abs(dx * forward[1] + dy * forward[2] + dz * forward[3]) > 0.12 then return nil end
     local x = dx * right[1] + dy * right[2] + dz * right[3]
     local y = dx * up[1] + dy * up[2] + dz * up[3]
+    local distance = math.sqrt(x * x + y * y)
+    if radial.automatic and distance > settings.radialSelect * radial.reachScale * 2.25 then return nil end
     local angle = atan2(-y, x)
     local best, bestGap, previousGap = nil, math.huge, math.huge
     for i = 1, (radial.count or 0) do
@@ -240,10 +259,12 @@ local function radialRow(radial)
         if gap < bestGap then best, bestGap = row, gap end
     end
     if previousGap <= bestGap + math.rad(settings.radialDetentDegrees) then best = radial.row end
-    return best, math.sqrt(x * x + y * y), { x = x, y = y }
+    return best, distance, { x = x, y = y }
 end
 
-local function permanentOrigin(player, body)
+local permanentDrop = { [0] = 0.13, [1] = 0.18, [2] = 0.23 }
+
+local function permanentOrigin()
     local head = type(Native.VRViewWorldPos) == "function" and Native.VRViewWorldPos()
     local right, _, forward = viewAxes()
     if not head or head.w < 0.5 or not forward then return end
@@ -256,35 +277,21 @@ local function permanentOrigin(player, body)
         if length < 0.2 then return end
     end
     fx, fy = fx / length, fy / length
-    local torso = { (body or head).x, (body or head).y, head.z - 0.25 }
-    if body and type(Native.VRBodyBonePos) == "function" then
-        local ok, chest = pcall(Native.VRBodyBonePos, 2)
-        if ok and chest and (chest.w or 0) > 0.5 then
-            local rotation = player:GetWorldOrientation()
-            if rotation then
-                local offset = V.qrot({ rotation.i, rotation.j, rotation.k, rotation.r }, { chest.x, chest.y, chest.z })
-                torso = { body.x + offset[1], body.y + offset[2], body.z + offset[3] + 0.05 }
-            end
-        end
-    end
-    local ahead, side = 0.40, hand == 0 and -0.17 or 0.17
-    local x, y = torso[1] + fx * ahead + fy * side, torso[2] + fy * ahead - fx * side
-    -- Keep the dial in the lower view at a level gaze, even if the torso is far below the headset.
-    local depth = math.max(0, (x - head.x) * fx + (y - head.y) * fy)
-    return { x, y, math.max(torso[3], head.z - depth * 0.5) }
+    -- Sample the tracked eye height and horizontal heading at opening, then follow player translation.
+    -- Body bones can be offset from the tracked head after a recenter or while seated.
+    local ahead, side = 0.39, hand == 0 and -0.18 or 0.18
+    local drop = permanentDrop[settings.permanentWheelHeight] or permanentDrop[1]
+    return { head.x + fx * ahead + fy * side, head.y + fy * ahead - fx * side, head.z - drop }
 end
 
 local function openWheel(sample, automatic)
-    if not automatic then
-        if settings.wheelAnchor == "floating" and not inHackZone() then return end
-        if not targetLock:start(sample.hud, sample.targetId) then return end
-    end
+    if not automatic and settings.wheelAnchor == "floating" and not inHackZone() then return end
     local p = sample.position
     local body = sample.player:GetWorldPosition()
-    local floating = automatic and settings.wheelAnchor == "floating"
-    local origin
-    if floating then origin = permanentOrigin(sample.player, body) else origin = { p.x, p.y, p.z } end
-    if not origin then return end
+    local floating = automatic
+    local origin = { p.x, p.y, p.z }
+    if floating then origin = permanentOrigin() end
+    if not origin or not targetLock:start(sample.hud, sample.targetId) then return end
     -- The permanent dial uses a smaller physical ring and shorter hand movements.
     radial = { target = sample.target, targetId = sample.targetId, origin = origin,
         body = body, automatic = automatic, floating = floating,
@@ -322,6 +329,7 @@ local function chooseRadial(pressed, sample)
     local row, distance, pointer = radialRow(radial)
     if not distance then
         clearRadialSelection()
+        radial.armed = false
         radial.pointer = nil
         return
     end
@@ -358,10 +366,15 @@ local function chooseRadial(pressed, sample)
     end
 end
 
-local function sendLocked(sample, chosen)
+local function send(sample, chosen)
     if not targetLock.active or not targetLock:validate(true) then
-        targetLock:stop()
-        clearRadialSelection()
+        if radial.automatic then
+            cancel()
+            aimAge = 0
+        else
+            targetLock:stop()
+            clearRadialSelection()
+        end
         Native.VRHapticEvent(refusedHaptic, hand + 1)
         log("Envoi annulé · cible masquée ou invalide")
         return
@@ -397,26 +410,13 @@ local function sendLocked(sample, chosen)
     end
 end
 
-local function send(sample, chosen)
-    if targetLock.active then
-        sendLocked(sample, chosen)
-        return
-    end
-    if not radial.automatic or not targetLock:start(sample.hud, sample.targetId) then
-        Native.VRHapticEvent(refusedHaptic, hand + 1)
-        return
-    end
-    sendLocked(sample, chosen)
-    targetLock:stop()
-end
-
 local function updateVisuals(sample, elapsed)
     local scale = (settings.wheelScale or 1) * (radial and radial.reachScale or 1)
     if not sample then
         view = nil
         if radial then
             local title = targetLock.active and "loadingHacks" or "unavailableTarget"
-            radial.visible = Wrist.update({ target = radial.target, index = 0, count = 1, loading = true, radialIdle = true,
+            Wrist.update({ target = radial.target, index = 0, count = 1, loading = true, radialIdle = true,
                 anchorPoint = radial.origin, scale = scale, hand = hand,
                 title = Locale.text(title) }, elapsed)
         else
@@ -469,7 +469,6 @@ local function updateVisuals(sample, elapsed)
     view.radialPointer = radial.pointer
     view.radialIdle = not radial.selection or radial.row ~= view.index
     local wristShown = Wrist.update(view, elapsed)
-    radial.visible = wristShown
     radial.shown = wristShown and not view.radialIdle
     reticle:update(controller, (wristShown or Wrist.healthy()) and view or nil)
 end
@@ -497,7 +496,7 @@ end
 
 local function updateTargetDetails(elapsed)
     local scanner = readScanner()
-    if not scanner then
+    if not scanner or compactScannerActive() then
         hideTargetDetails()
         return
     end
@@ -538,7 +537,17 @@ local function clearAim()
     clearScanSilhouette()
     if live(aimHud) then aimHud:NetrunnerVRClearCenterAim() end
     aimHud, aimAge = nil, 0
+    usingEyeGaze = false
     reticle:aim(nil, false)
+end
+
+local function transferRadial(hud, id, key)
+    if not targetLock:transfer(hud, id) then return false end
+    radial.target, radial.targetId, radial.waiting, radial.fixation = key, id, true, nil
+    clearRadialSelection()
+    view = nil
+    Native.VRHapticEvent(targetHaptic, hand + 1)
+    return true
 end
 
 local function cycleTarget(hud, direction)
@@ -549,32 +558,63 @@ local function cycleTarget(hud, direction)
         log("Changement de cible · aucune autre cible piratable de ce côté")
         return
     end
-    if not targetLock:transfer(hud, nextId) then
+    if not transferRadial(hud, nextId, key) then
         Native.VRHapticEvent(refusedHaptic, hand + 1)
         log("Changement de cible · verrou refusé sur " .. key .. " · cible précédente conservée")
         return
     end
-    radial.target, radial.targetId, radial.waiting = key, nextId, true
-    clearRadialSelection()
-    view = nil
-    Native.VRHapticEvent(targetHaptic, hand + 1)
     log(("Cible %s · %s"):format(direction > 0 and "suivante" or "précédente", key))
 end
 
--- Keep the current actor while the headset points at the floating dial. The world lock still
--- validates the actor, and leaving the dial resumes a fresh head-forward pick immediately.
-local function updateWheelGaze(scanner)
-    local looking = radial.floating and radial.visible
-        and not visualFailed and Wrist.healthy()
-        and Wrist.lookingAt(radial.origin, radial.gazeLock)
-    if radial.gazeLock and not looking then
-        radial.gazeLock = nil
-        targetLock:stop()
-        aimAge = 0
-    elseif looking and not targetLock.active and scanner.target == radial.target
-        and targetLock:start(scanner.hud, radial.targetId) then
-        radial.gazeLock = true
+local function eyeSample()
+    if not settings.eyeTracking or not readEyeGaze then return nil end
+    local ok, sample = pcall(readEyeGaze)
+    if ok and sample and sample.w > 0.5 then return sample end
+end
+
+local function updateGazeTransfer(hud, elapsed, gripActive)
+    if not radial.automatic then return end
+    local gaze
+    if not gripActive and (radial.stickCooldown or 0) == 0 then
+        gaze = eyeSample()
     end
+    local _, handDistance
+    if gaze and radial.armed then _, handDistance = radialRow(radial) end
+    local scale = (settings.wheelScale or 1) * radial.reachScale
+    if not gaze or (handDistance and handDistance >= settings.radialDeadZone * radial.reachScale)
+        or Wrist.gazeOverWheel(gaze, radial.origin, scale) == true then
+        radial.fixation = nil
+        return
+    end
+
+    local fixation = radial.fixation
+    if not fixation or elapsed > 0.10 then
+        fixation = { sinceProbe = 0, duration = 0 }
+        radial.fixation = fixation
+    else
+        fixation.sinceProbe = fixation.sinceProbe + elapsed
+    end
+    local previous = fixation.gaze
+    -- Probe at 20 Hz and recheck a saccade on the frame it leaves the previous aim.
+    if previous and fixation.sinceProbe < 0.05
+        and gaze.x * previous.x + gaze.y * previous.y + gaze.z * previous.z >= 0.99863 then return end
+
+    local id = hud:NetrunnerVRProbeGazeTarget(gaze)
+    local key = targetKey(id)
+    if key and key ~= radial.target then
+        fixation.duration = key == fixation.key and fixation.duration + fixation.sinceProbe or 0
+        if fixation.duration >= 0.30 then
+            radial.fixation = nil
+            if transferRadial(hud, id, key) then
+                radial.armed, radial.pointer = false, nil
+                log("Cible au regard · " .. key)
+            end
+            return
+        end
+    else
+        key, fixation.duration = nil, 0
+    end
+    fixation.gaze, fixation.key, fixation.sinceProbe = gaze, key, 0
 end
 
 local function updateAcquisition(scanner, elapsed)
@@ -584,17 +624,42 @@ local function updateAcquisition(scanner, elapsed)
     end
     aimHud = scanner.hud
     if radial and (not radial.automatic or targetLock.active) then
+        usingEyeGaze, aimAge = false, 0
         local lock = targetLock.active
         local point = lock and aimHud:NetrunnerVRLockedAimPoint() or nil
         reticle:aim(point, lock ~= nil, "locked", elapsed, showScanSilhouette(lock and lock.targetId, point))
         return
     end
-    aimAge = aimAge - elapsed
-    if aimAge <= 0 then
-        aimHud:NetrunnerVRRefreshCenterAim()
-        aimAge = 0.1
+    local gaze = eyeSample()
+    local useGaze = gaze ~= nil
+    if useGaze ~= usingEyeGaze then
+        usingEyeGaze, aimAge = useGaze, 0
     end
-    local point = Game.GetPlayer():NetrunnerVRCenterAimPoint()
+    aimAge = aimAge - elapsed
+    local player = Game.GetPlayer()
+    local point
+    if gaze then
+        local ok, result = pcall(function()
+            if aimAge <= 0 then
+                aimHud:NetrunnerVRRefreshGazeAim(gaze)
+                aimAge = 1 / 30
+            end
+            return player:NetrunnerVRCenterAimPoint(gaze)
+        end)
+        if ok then
+            point = result
+        else
+            readEyeGaze, usingEyeGaze, aimAge = nil, false, 0
+            log("Suivi oculaire indisponible · " .. tostring(result))
+        end
+    end
+    if not point then
+        if aimAge <= 0 then
+            aimHud:NetrunnerVRRefreshCenterAim()
+            aimAge = 0.1
+        end
+        point = player:NetrunnerVRCenterAimPoint()
+    end
     local id = aimHud:NetrunnerVRCenterAimTarget()
     local mode = "free"
     if targetKey(id) then
@@ -625,12 +690,37 @@ local function update(elapsed)
         local ok, twoHand = pcall(Native.GetVRTwoHandActive)
         gripInhibited = gripInhibited or (ok and (twoHand == true or (type(twoHand) == "number" and twoHand > 0)))
     end
-    local scanner = readScanner()
     local pressed = rawHeld and not gripWasDown and not gripBlocked and not gripInhibited
     gripWasDown = rawHeld
+    if Link and Link.externalActive() then
+        if radial then
+            cancel()
+            Wrist.update(nil, elapsed)
+        end
+        if aimHud or scanSilhouettePlayer then clearAim() end
+        reticle:hide()
+        local target = Link.externalDevice()
+        if target and not overlayOpen and Native.GetVRSharedSlot(menuModeSlot) == 0
+            and not Link.breachDevice() and ExternalWheel.install() then
+            ExternalWheel.update(Game.GetPlayer(), target, hand, pressed, elapsed, permanentOrigin, radialRow)
+        else
+            ExternalWheel.hide()
+        end
+        return
+    end
+    ExternalWheel.hide()
+    if compactScannerActive() then
+        if radial then cancel() end
+        if aimHud or scanSilhouettePlayer then clearAim() end
+        Wrist.update(nil, elapsed)
+        reticle:compact(controller)
+        return
+    end
+    reticle:restoreCompact()
+    local scanner = readScanner()
     local chosen, canceledThisFrame
-    if not scanner or (radial and radial.automatic and (not settings.permanentWheelAvailable or not settings.permanentWheel or gripInhibited
-            or radial.floating ~= (settings.wheelAnchor == "floating"))) then
+    if not scanner or (radial and radial.automatic and (not settings.permanentWheelAvailable
+        or not settings.permanentWheel or gripInhibited or visualFailed or not Wrist.healthy())) then
         if radial then cancel() end
     elseif radial then
         translateRadialOrigin(scanner.player)
@@ -638,7 +728,12 @@ local function update(elapsed)
         if pressed and Native.GetVRSharedSlot(validSlots[hand]) > 0.5 then
             local _, distance = radialRow(radial)
             if distance and distance < settings.radialDeadZone * radial.reachScale then
-                cancel()
+                if radial.automatic then
+                    clearRadialSelection()
+                    radial.pointer, radial.armed = nil, false
+                else
+                    cancel()
+                end
                 pressed, canceledThisFrame = false, true
                 Native.VRHapticEvent(cancelHaptic, hand + 1)
                 log("Sélection annulée · clic au centre")
@@ -648,14 +743,14 @@ local function update(elapsed)
             listenForStick(settings.stickCycleTargets and Wrist.healthy() and not visualFailed and Game.GetPlayer() or nil)
             local wasLocked = targetLock.active
             if wasLocked and not targetLock:validate(false) then
-                targetLock:stop()
-                clearRadialSelection()
-                if radial.gazeLock then
-                    radial.gazeLock = nil
-                    aimAge = 0
+                if radial.automatic then
+                    cancel()
+                    pressed = false
+                else
+                    targetLock:stop()
+                    clearRadialSelection()
                 end
-            else
-                updateWheelGaze(scanner)
+                aimAge = 0
             end
             if stickPlayer then
                 local moves = stickPlayer:NetrunnerVRReadRadialStick() or {}
@@ -666,6 +761,7 @@ local function update(elapsed)
                     -- The HUD and player listeners can both see the port's button event.
                     if direction ~= radial.stickDirection or gesture == radial.stickGesture or radial.stickCooldown == 0 then
                         radial.stickDirection, radial.stickGesture, radial.stickCooldown = direction, gesture, 0.18
+                        radial.fixation = nil
                         cycleTarget(scanner.hud, direction)
                     end
                 end
@@ -673,6 +769,13 @@ local function update(elapsed)
         end
     end
 
+    if scanner and radial and targetLock.active and radial.automatic and not gazeProbeFailed then
+        local ok, err = pcall(updateGazeTransfer, scanner.hud, elapsed, rawHeld or canceledThisFrame)
+        if not ok then
+            gazeProbeFailed, radial.fixation = true, nil
+            log("Changement de cible au regard indisponible · " .. tostring(err))
+        end
+    end
     if not aimFailed then
         local ok, err = pcall(updateAcquisition, scanner, elapsed)
         if not ok then
@@ -683,15 +786,6 @@ local function update(elapsed)
     end
     local sample, reason
     if scanner then sample, reason = readSample() end
-    if radial and radial.automatic and not targetLock.active then
-        if not sample then
-            cancel()
-        elseif sample.target ~= radial.target then
-            radial.target, radial.targetId, radial.waiting = sample.target, sample.targetId, true
-            clearRadialSelection()
-            pressed = false
-        end
-    end
     if radial and not radial.automatic and sample and sample.target == radial.target and not targetLock.active then
         if targetLock:start(sample.hud, sample.targetId) then
             clearRadialSelection()
@@ -721,7 +815,7 @@ local function update(elapsed)
         lastGripStatus = nil
     end
     if radial then
-        if sample and sample.target == radial.target and (targetLock.active or radial.automatic) and not gripInhibited then
+        if sample and sample.target == radial.target and targetLock.active and not gripInhibited then
             chosen = chooseRadial(pressed, sample)
         else
             clearRadialSelection()
@@ -769,12 +863,21 @@ local function refreshModSettings(elapsed)
     settings.stickCycleTargets = values[4] == 1
     if values[6] ~= nil then settings.permanentWheel = settings.permanentWheelAvailable and values[6] == 1 end
     if values[7] ~= nil then settings.freezeWorld = values[7] == 1 end
-    local state = table.concat(values, ",", 1, math.min(7, #values))
+    if values[8] ~= nil and permanentDrop[values[8]] and values[8] ~= settings.permanentWheelHeight then
+        settings.permanentWheelHeight = values[8]
+        if radial and radial.automatic then cancel() end
+    end
+    if values[10] ~= nil then settings.personalLinkHandoff = values[10] == 1 end
+    if values[11] ~= nil then settings.eyeTracking = values[11] == 1 end
+    if values[12] ~= nil then settings.classicCompact = values[12] == 1 end
+    local state = table.concat(values, ",", 1, math.min(12, #values))
     if state ~= modSettingsState then
         modSettingsState = state
-        log(("Réglages · ouverture %s · taille %.2f · stick %s · roue permanente %s · monde figé %s"):format(
+        log(("Réglages · ouverture %s · taille %.2f · stick %s · roue automatique %s · monde figé %s"
+            .. " · relais Personal Link %s · suivi oculaire %s · scanner compact %s"):format(
             settings.wheelAnchor, settings.wheelScale, tostring(settings.stickCycleTargets),
-            tostring(settings.permanentWheel), tostring(settings.freezeWorld)))
+            tostring(settings.permanentWheel), tostring(settings.freezeWorld), tostring(settings.personalLinkHandoff),
+            tostring(settings.eyeTracking), tostring(settings.classicCompact)))
     end
 end
 
@@ -784,6 +887,7 @@ registerForEvent("onInit", function()
         log("Fonctions Cyberpunk VR indisponibles · " .. table.concat(missing, ", "))
         return
     end
+    readEyeGaze = Native.NetrunnerVREyeGaze
     focusMode = EnumInt(Enum.new("ActiveMode", "FOCUS"))
     stickPressedType = EnumInt(Enum.new("gameinputActionType", "BUTTON_PRESSED"))
     stickReleasedType = EnumInt(Enum.new("gameinputActionType", "BUTTON_RELEASED"))
@@ -805,7 +909,8 @@ registerForEvent("onInit", function()
         if controller == self then controller = nil end
     end)
     Override(controllerClass, "OnAction", function(_, action, consumer, wrapped)
-        if not disabled and not visualFailed and radial and Wrist.healthy() and not linkConnected() then
+        if not disabled and not visualFailed and radial and Wrist.healthy() and not linkConnected()
+            and not compactScannerActive() then
             local name = ListenerAction.GetName(action)
             for i, conflict in ipairs(conflictingActions) do
                 if name == conflict then
@@ -845,6 +950,15 @@ end)
 
 registerForEvent("onUpdate", function(elapsed)
     if not runtimeReady then return end
+    pcall(refreshModSettings, elapsed)
+    if DeviceView then
+        local ok, err = pcall(DeviceView.update, elapsed)
+        if not ok then
+            DeviceView.clear()
+            DeviceView = nil
+            log("Masquage de l’appareil contrôlé indisponible · " .. tostring(err))
+        end
+    end
     if Link then
         local ok, err = pcall(Link.update, elapsed, overlayOpen)
         if not ok then
@@ -853,12 +967,12 @@ registerForEvent("onUpdate", function(elapsed)
             Link = nil
         end
     end
-    pcall(refreshModSettings, elapsed)
     if Breach then
         if overlayOpen or not Link then
-            Breach.shutdown(Link and Link.breachDevice(), overlayOpen and "overlay de réglages ouvert" or "lien indisponible")
+            Breach.shutdown(Link and Link.breachDevice(), overlayOpen and "overlay de réglages ouvert" or "lien indisponible",
+                Link and Link.externalDevice() ~= nil)
         else
-            Breach.update(Game.GetPlayer(), elapsed, Link.breachDevice(), Link.phase(), settings.freezeWorld)
+            Breach.update(Game.GetPlayer(), elapsed, Link.breachDevice(), Link.breachPhase(), settings.freezeWorld)
         end
     end
     if disabled then return end
@@ -867,6 +981,7 @@ registerForEvent("onUpdate", function(elapsed)
         disabled = true
         pcall(cancel)
         pcall(clearAim)
+        pcall(ExternalWheel.hide)
         pcall(Wrist.shutdown)
         pcall(function() reticle:hide() end)
         pcall(hideTargetDetails)
@@ -887,8 +1002,10 @@ registerForEvent("onOverlayOpen", function() overlayOpen = true end)
 registerForEvent("onOverlayClose", function() overlayOpen = false end)
 registerForEvent("onShutdown", function()
     if not runtimeReady then return end
+    if DeviceView then DeviceView.clear() end
     pcall(cancel)
     pcall(clearAim)
+    pcall(ExternalWheel.hide)
     pcall(reticle.shutdown, reticle)
     pcall(Wrist.shutdown)
     pcall(function() reticle:hide() end)

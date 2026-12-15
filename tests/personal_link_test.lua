@@ -764,6 +764,90 @@ assert(Link.phase() == "retracting", "moving past the available length releases 
 Link.shutdown()
 assert(spawned == nil)
 
+-- A socket without a standard Breach route can be handed to the optional companion.
+local settings = require("settings")
+settings.personalLinkHandoff = true
+local companion = { state = 4, requests = 0, accept = false }
+local reserved, claimed, watchBreach, unplugged
+local watchReschedules = 0
+function companion:State() return self.state end
+function companion:GetPlayer() return player end
+function companion:LinkedTarget() return device end
+function companion:IsBreachHost(target) return target == device and claimed end
+function companion:Schedule(kind, delay)
+    assert(kind.name == "breach_watch" and delay == 0.25)
+    watchReschedules = watchReschedules + 1
+end
+function companion:Unplug() unplugged = true; self.state = 0 end
+function player:NetrunnerVRReserveExternalBreach(id) reserved = id; return true end
+function player:NetrunnerVRClearExternalBreach(id) assert(id == reserved); reserved = nil end
+function player:NetrunnerVRIsExternalBreach(id) return claimed == true and reserved and reserved.hash == id.hash end
+function Override(class, method, callback)
+    assert(class == "PersonalLinkSystem" and method == "WatchBreach")
+    watchBreach = callback
+end
+function companion:CanJackInObject(target) return target == device end
+function companion:JackInObject(target)
+    assert(target == device)
+    self.requests = self.requests + 1
+    if self.accept then self.state = 2 end
+end
+Game.GetScriptableSystemsContainer = function()
+    return { Get = function(_, name) if name.name == "PersonalLinkSystem" then return companion end end }
+end
+function device:PL_HasLinkPort() return true end
+function device:NetrunnerVRLinkSocket() return {} end
+function device:NetrunnerVRLinkExternalSocket() return self:NetrunnerVRLinkHeldSocket() end
+grip = false
+setHands({ 0, 0, 1.2 }, { 0.05, 0.01, 1.19 })
+run(0.1)
+assert(Link.externalActive(), "the companion already owns the cable")
+grip = true
+run(0.3)
+assert(Link.phase() == "parked" and not spawned, "no second cable while Personal Link is drawing")
+companion.state = 0
+run(0.15)
+assert(Link.phase() == "parked", "ending an external session requires a fresh grip")
+grip = false
+run(0.04)
+grip = true
+run(0.3)
+assert(Link.phase() == "held")
+setHands({ 0, 0, 1.2 }, tipAt(socket.p))
+run(0.25)
+assert(companion.requests == 1 and Link.phase() == "held", "a refused hand-off keeps the Netrunner cable")
+assert(inserts == beforeReach and not reserved, "refusal releases the tentative Kiroshi reservation")
+companion.accept = true
+setHands({ 0, 0, 1.2 }, { 0.2, 0, 1.2 })
+run(0.2)
+setHands({ 0, 0, 1.2 }, tipAt(socket.p))
+run(0.25)
+assert(companion.requests == 2 and Link.externalActive(), "the accepting companion owns the cable")
+assert(not spawned and not Link.ownsGrip() and reserved.hash == 2 and not Link.breachDevice(),
+    "the panel waits for the actual Breach notification")
+local defaultWatchCalls = 0
+local function defaultWatch() defaultWatchCalls = defaultWatchCalls + 1 end
+watchBreach(companion, defaultWatch)
+assert(defaultWatchCalls == 1)
+claimed = true
+assert(Link.breachDevice() == reserved and Link.breachPhase() == "connected")
+watchBreach(companion, defaultWatch)
+assert(defaultWatchCalls == 1 and watchReschedules == 1, "Kiroshi defers the timeout without disarming the native watcher")
+companion.Schedule = nil
+watchBreach(companion, defaultWatch)
+assert(defaultWatchCalls == 2, "an unavailable rescheduler restores the native watchdog")
+assert(Link.disconnectBreach(reserved, true, nil, true))
+run(0.1)
+assert(not unplugged, "an accepted native result can reach Personal Link first")
+companion.state = 3
+run(2.2)
+assert(not unplugged, "a live action menu survives cleanup of the panel")
+Link.shutdown()
+claimed = false
+
+Game.GetScriptableSystemsContainer = nil
+settings.personalLinkHandoff = false
+
 local Grip = require("personal_link_grip")
 local slotX, blend, clearedPinch = 10, nil, 0
 local slots = { GetSlotTransform = function(_, name)
@@ -918,4 +1002,5 @@ assert(bezel.on and V.dist(glowPose.p, V.tpoint(physical, { 0, 0, 0.0007 })) < 1
 socket.visual = nil
 Glow.shutdown()
 assert(glowDeleted == "NetrunnerVRLinkGlow", "only the guide copy is removed")
+
 print("OK - personal link: VR hands, wrist pickup, bone poses, cable sag, insertion, native link, return, reel-in")

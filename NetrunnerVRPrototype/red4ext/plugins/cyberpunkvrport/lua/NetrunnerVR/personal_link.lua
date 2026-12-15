@@ -11,6 +11,8 @@ local V = require("personal_link_math")
 local Cable = require("personal_link_cable")
 local Hud = require("personal_link_hud")
 local Grip = require("personal_link_grip")
+local Compat = require("personal_link_compat")
+local settings = require("settings")
 
 local Link = {}
 
@@ -191,6 +193,7 @@ local function release(reason)
     s.breachAbortAt = nil
     s.withdrawOrigin, s.withdrawReady = nil, nil
     s.withdrawCarried, s.withdrawGripUntil, s.withdrawTrackingUntil = nil, nil, nil
+    s.ownsGrip, s.pressedAt = false, nil
     enter("parked")
     if reason then log(reason) end
 end
@@ -222,11 +225,17 @@ local function querySockets(player, elapsed)
     if s.queryAge < QUERY_EVERY then return end
     s.queryAge = 0
     local list = {}
+    local external = settings.personalLinkHandoff and Compat.prepareBreach()
     local ok, devices = pcall(function() return player:NetrunnerVRLinkDevices(QUERY_RANGE) end)
     for _, d in ipairs(ok and devices or {}) do
         local pose = d:NetrunnerVRLinkSocket()
         if pose and pose[2] then
             list[#list + 1] = applySocketPose({ id = d:GetEntityID() }, d, pose)
+        elseif external then
+            pose = d:NetrunnerVRLinkExternalSocket()
+            if pose and pose[2] and Compat.canJack(d) then
+                list[#list + 1] = applySocketPose({ id = d:GetEntityID(), external = true }, d, pose)
+            end
         end
     end
     s.sockets = list
@@ -292,8 +301,28 @@ end
 
 local function tryInsert(player, visible, best, approach)
     s.contact = 0
+    if Compat.busy() then
+        s.compatBusy = true
+        release("Personal Link Cable utilise déjà le lien")
+        return nil
+    end
     local tip = approach.tip
     local target = Game.FindEntityByID(best.id)
+    if best.external then
+        local pose = settings.personalLinkHandoff and live(target) and target:NetrunnerVRLinkExternalSocket()
+        if pose and pose[2] and V.dist(tip, applySocketPose(best, target, pose).face) <= INSERT_RADIUS
+            and player:NetrunnerVRReserveExternalBreach(best.id) then
+            if Compat.jack(target) then
+                s.externalDevice, s.compatBusy = best.id, true
+                s.compatAt = s.t + STATUS_EVERY
+                release("fiche transmise à Personal Link Cable")
+                return nil
+            end
+            player:NetrunnerVRClearExternalBreach(best.id)
+        end
+        s.refused = { key = approach.key }
+        return "refused"
+    end
     local result = live(target) and target:NetrunnerVRLinkInsert(player, Vector4.new(tip[1], tip[2], tip[3], 1)) or -1
     if result == 1 then s.deviceId = best.id end
     local plugAxis = V.qrot(s.plug.q, { 1, 0, 0 })
@@ -493,6 +522,24 @@ local function update(elapsed, overlayOpen)
         reset(t)
         s.playerKey = key
     end
+    if not s.deviceId and s.t >= (s.compatAt or 0) then
+        s.compatAt = s.t + STATUS_EVERY
+        s.compatBusy = Compat.busy()
+        if not s.compatBusy and s.externalDevice then
+            player:NetrunnerVRClearExternalBreach(s.externalDevice)
+            s.externalDevice, s.externalBreachEnding = nil, nil
+        end
+    end
+    if s.externalBreachEnding and s.t >= s.externalBreachEnding then
+        Compat.abortBreach(s.externalDevice)
+        s.externalBreachEnding = nil
+    end
+    if not s.deviceId and s.compatBusy then
+        if s.phase ~= "parked" then release("Personal Link Cable utilise déjà le lien") end
+        s.pressedAt = nil
+        s.gripWas = Native.GetVRSharedSlot(RIGHT_GRIP_SLOT) > 0.5
+        return
+    end
 
     local inContext, why = context(player, overlayOpen)
     local leftHand, rightHand = Cable.hand(player, LEFT), Cable.hand(player, RIGHT)
@@ -509,7 +556,7 @@ local function update(elapsed, overlayOpen)
     local trackingGrace = withdrawHeld and s.t < (s.withdrawTrackingUntil or 0)
     local prop = holdingProp()
     if prop then s.propReleasedAt = s.t + PROP_RELEASE_SETTLE end
-    if rawGrip and not s.gripWas and not withdrawHeld then s.pressedAt = s.t end
+    if inContext and rawGrip and not s.gripWas and not withdrawHeld then s.pressedAt = s.t end
     if prop then s.pressedAt = nil end
     local handOccupied = prop or holding()
     local handFree = not handOccupied and s.t >= (s.propReleasedAt or 0) and Native.GetVRSharedSlot(WEAPON_SLOT) <= 0.5
@@ -581,7 +628,7 @@ local function update(elapsed, overlayOpen)
     if phase == "parked" then
         if inContext and hands and pressed then
             local rest = Cable.restPlug(left)
-            if V.dist(palm(rightHand), rest.p) <= PICKUP_RADIUS and handFree then
+            if V.dist(palm(rightHand), rest.p) <= PICKUP_RADIUS and handFree and not Compat.busy() then
                 s.pressedAt = nil
                 Cable.register()
                 Cable.clearTable()
@@ -734,11 +781,14 @@ local function update(elapsed, overlayOpen)
         cableVibration((1 - s.phaseTime / REEL_TIME) * 0.65)
     end
     if inContext and s.phase == "held" then
-        cableMotionHaptics(s.plug, Cable.port(left), elapsed)
+        cableMotionHaptics(visible, Cable.port(left), elapsed)
     else
         s.hapticPrevious, s.hapticChord, s.hapticChordAt = nil, nil, nil
     end
-    if approach then mode = tryInsert(player, visible, guide, approach) end
+    if approach then
+        mode = tryInsert(player, visible, guide, approach)
+        if not mode then return end
+    end
     if inContext and (hands or (withdrawing and canWithdraw)) then
         Hud.update(guide, mode, s.t)
     else
@@ -778,13 +828,34 @@ function Link.ownsGrip() return s.ownsGrip == true end
 
 function Link.phase() return s.phase end
 
+function Link.externalActive() return s.compatBusy == true end
+function Link.externalDevice() return s.externalDevice end
+
 function Link.breachDevice()
     if s.phase == "inserting" or s.phase == "inserted" or s.phase == "connected" then
         return s.deviceId
     end
+    if s.externalDevice then
+        local player = Game.GetPlayer()
+        if live(player) and player:NetrunnerVRIsExternalBreach(s.externalDevice) then return s.externalDevice end
+    end
 end
 
-function Link.disconnectBreach(device, keepPlug, resultPending)
+function Link.breachPhase()
+    if s.externalDevice and Link.breachDevice() then return "connected" end
+    return s.phase
+end
+
+function Link.disconnectBreach(device, keepPlug, resultPending, submitted)
+    if s.externalDevice and tostring(device.hash) == tostring(s.externalDevice.hash) then
+        if submitted and resultPending ~= false then
+            -- Give the game's Device result event a chance to reach Personal Link first.
+            s.externalBreachEnding = s.t + 2.0
+        else
+            Compat.abortBreach(device)
+        end
+        return true
+    end
     local owned = keepPlug and s.deviceId or Link.breachDevice()
     if not owned or tostring(owned.hash) ~= tostring(device.hash) then return false end
     if keepPlug and (s.phase == "settling" or s.phase == "returning") then return true end
@@ -811,6 +882,13 @@ function Link.shutdown()
         pcall(function()
             local player = Game.GetPlayer()
             if live(player) then player:NetrunnerVRLinkDisconnect(s.deviceId) end
+        end)
+    end
+    if s.externalDevice then
+        Compat.abortBreach(s.externalDevice)
+        pcall(function()
+            local player = Game.GetPlayer()
+            if live(player) then player:NetrunnerVRClearExternalBreach(s.externalDevice) end
         end)
     end
     pcall(Grip.clear)

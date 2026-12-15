@@ -20,6 +20,9 @@ local lockEnabled, pinnedTarget, occluded, headAzimuth = false, nil, false, 0
 local lastRayLog
 -- Head-forward aim: candidates in order of preference along the real view axis.
 local aimCandidates, aimTarget, aimRaw, aimExcluded = {}, nil, nil, nil
+local gazeSample, gazeTarget, gazeRequests, gazeReadCount, gazeMethodFails
+local gazeOnWheel, gazeProbes
+local controllingDevice, compactView
 local reticleMode, reticlePoint
 local scanOnly = 999
 local nativeScan
@@ -140,6 +143,10 @@ function VRBodyBonePos(index)
     return chestAt and { x = chestAt[1], y = chestAt[2], z = chestAt[3], w = 1 }
 end
 function GetVRTwoHandActive() return twoHanded end
+function NetrunnerVREyeGaze()
+    gazeReadCount = gazeReadCount + 1
+    return gazeSample
+end
 Vector4 = { new = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end }
 Quaternion = { new = function(i, j, k, r) return { i = i, j = j, k = k, r = r } end }
 function VRReachAim() error("the scanner must leave hand reach alone") end
@@ -159,6 +166,18 @@ local hud = {
             if id ~= aimExcluded then aimTarget = id; break end
         end
         return aimTarget ~= nil
+    end,
+    NetrunnerVRRefreshGazeAim = function(_, sample)
+        if gazeMethodFails then error("gaze REDscript method unavailable") end
+        assert(sample == gazeSample)
+        gazeRequests = gazeRequests + 1
+        aimTarget, aimRaw = gazeTarget, gazeTarget
+        return aimTarget ~= nil
+    end,
+    NetrunnerVRProbeGazeTarget = function(_, sample)
+        assert(sample == gazeSample)
+        gazeProbes = gazeProbes + 1
+        return { hash = gazeTarget ~= scanOnly and gazeTarget or 0 }
     end,
     NetrunnerVRCenterAimTarget = function() return { hash = aimTarget or 0 } end,
     NetrunnerVRCenterAimHackable = function() return aimTarget ~= nil and aimTarget ~= scanOnly end,
@@ -204,8 +223,13 @@ local player = {
         return modSettings
     end,
     GetHudManager = function() return hud end,
-    GetPlayerStateMachineBlackboard = function() return { GetInt = function() return vision end } end,
-    NetrunnerVRCenterAimPoint = function() return Vector4.new(0, 5, 1.6, 1) end,
+    NetrunnerVRControlledOptics = function() return nil end,
+    GetPlayerStateMachineBlackboard = function()
+        return { GetInt = function() return vision end, GetBool = function() return controllingDevice end }
+    end,
+    NetrunnerVRCenterAimPoint = function(_, gaze)
+        return Vector4.new(gaze and gaze.x or 0, 5, 1.6, 1)
+    end,
     NetrunnerVRScannedObject = function() return { hash = nativeScan or 0 } end,
     NetrunnerVRReadScannerRay = function()
         return { Vector4.new(0, 0, 0, 1), Vector4.new(0, 1, 0.15, 0), Vector4.new(0, 1, 0, 0) }
@@ -215,7 +239,7 @@ Game = {
     GetPlayer = function() return player end,
     GetAllBlackboardDefs = function() return {
         UI_System = { IsInMenu = 1 },
-        PlayerStateMachine = { Vision = 2 },
+        PlayerStateMachine = { Vision = 2, IsControllingDevice = 5 },
         UI_QuickSlotsData = { quickhackPanelOpen = 3, quickhackPanelBlocked = 4 },
     } end,
     GetBlackboardSystem = function() return { Get = function()
@@ -237,12 +261,12 @@ local detailsTarget, detailsLocked, detailsMuted
 local detailsAvailable = true
 local detailsClosed = false
 package.loaded.wrist = {
-    lookingAt = require("wrist").lookingAt,
     update = function(view)
         wristView = wristHealthy and wristVisible and view or nil
         return wristView ~= nil
     end,
     healthy = function() return wristHealthy end,
+    gazeOverWheel = function() return wristView and gazeOnWheel end,
     shutdown = function() wristView = nil end,
 }
 local linkUpdates, linkOwns, linkShutdown, linkDevice = 0, false, false, nil
@@ -250,8 +274,11 @@ package.loaded.personal_link = {
     update = function() linkUpdates = linkUpdates + 1 end,
     ownsGrip = function() return linkOwns end,
     breachDevice = function() return linkDevice end,
+    externalActive = function() return false end,
+    externalDevice = function() return nil end,
     disconnectBreach = function() return true end,
     phase = function() return linkDevice and "connected" or "parked" end,
+    breachPhase = function() return linkDevice and "connected" or "parked" end,
     shutdown = function() linkShutdown = true end,
 }
 local scanSilhouette, hideAimMarker
@@ -278,7 +305,9 @@ package.loaded.target_details = {
 package.loaded.reticle = {
     new = function() return {
         update = function(_, _, view) reticleView = view end,
-        hide = function() reticleView = nil end,
+        hide = function() reticleView, compactView = nil, false end,
+        compact = function() reticleView, compactView = nil, true end,
+        restoreCompact = function() compactView = false end,
         aim = function(_, point, _, mode, _, silhouette)
             reticleMode, reticlePoint, hideAimMarker = point and mode or nil, point, silhouette
         end,
@@ -306,8 +335,13 @@ local function check(label, test)
     refreshLater, lockRefused, deferSelection = false, {}, false
     targetId, headAzimuth, vision, tracked, panelOpen, panelBlocked = 117, 0, 0, true, true, false
     settings.wheelAnchor, settings.stickCycleTargets = "wrist", true
+    settings.eyeTracking = false
+    settings.classicCompact, controllingDevice = false, false
+    gazeSample, gazeTarget, gazeRequests, gazeReadCount, gazeMethodFails = nil, nil, 0, 0, false
+    gazeOnWheel, gazeProbes = false, 0
     settings.permanentWheel = false
     settings.permanentWheelAvailable = true -- exercise the retained experimental implementation
+    settings.permanentWheelHeight = 1
     handAt = { 0, 0.4, 1.2 }
     bodyAt, headAt = { 0, 0, 0 }, { 0, 0, 1.7 }
     chestAt, bodyYaw = nil, nil
@@ -341,6 +375,55 @@ local function pressStick(action, kind)
         assert(consumer.consumed)
     end
 end
+
+check("eye gaze is opt-in and returns immediately to headset aim when tracking drops", function()
+    aimCandidates = { 117 }
+    gazeTarget, gazeSample = 256, Vector4.new(0.3, 0.9, 0, 1)
+    tick(false, 0.11)
+    assert(aimTarget == 117 and gazeReadCount == 0)
+    settings.eyeTracking = true
+    tick(false)
+    assert(aimTarget == 256 and reticlePoint.x == gazeSample.x and gazeRequests == 1)
+    gazeSample = Vector4.new(0, 0, 0, 0)
+    tick(false)
+    assert(aimTarget == 117 and reticlePoint.x == 0 and gazeRequests == 1)
+    gazeSample = Vector4.new(-0.2, 0.95, 0, 1)
+    tick(false)
+    assert(aimTarget == 256 and reticlePoint.x == gazeSample.x and #sent == 0)
+end)
+
+check("free eye gaze refreshes before the headset targeting interval", function()
+    aimCandidates = { 117 }
+    settings.eyeTracking = true
+    gazeTarget, gazeSample = 256, Vector4.new(0.3, 0.9, 0, 1)
+    tick(false)
+    assert(aimTarget == 256 and gazeRequests == 1)
+    gazeTarget, gazeSample = 257, Vector4.new(-0.2, 0.95, 0, 1)
+    tick(false, 0.02)
+    assert(aimTarget == 256 and gazeRequests == 1, "avoid an extra search on every frame")
+    tick(false, 0.02)
+    assert(aimTarget == 257 and gazeRequests == 2, "pick the new gaze target within 40 ms in this frame sequence")
+
+    gazeSample = nil
+    tick(false)
+    assert(aimTarget == 117, "return to the headset immediately")
+    aimCandidates = { 118 }
+    tick(false, 0.04)
+    assert(aimTarget == 117, "keep the headset polling interval")
+    tick(false, 0.07)
+    assert(aimTarget == 118)
+end)
+
+check("locked wheel keeps the pinned target when the eyes move", function()
+    settings.eyeTracking = true
+    gazeTarget, gazeSample = 117, Vector4.new(0.2, 0.9, 0, 1)
+    tick(false)
+    open()
+    local reads = gazeReadCount
+    gazeTarget, gazeSample = 256, Vector4.new(-0.3, 0.9, 0, 1)
+    tick(false, 0.11)
+    assert(pinnedTarget == 117 and gazeReadCount == reads and #sent == 0)
+end)
 
 check("click opens, detents select and successive clicks upload", function()
     assert(wristView == nil)
@@ -636,11 +719,11 @@ end)
 
 check("persistent wheel opens in scan without a grip and uploads only a shown detent", function()
     modSettings = { 1, 0, 1, 1, 1, 1 }
-    handAt = { -0.10, 0.40, 1.50 }
+    handAt = { -0.10, 0.39, 1.52 }
     tick(false, 1.2)
-    assert(wristView and not pinnedTarget and #sent == 0 and wristView.radialIdle)
+    assert(wristView and pinnedTarget == 117 and #sent == 0 and wristView.radialIdle)
     local origin = wristView.anchorPoint
-    assert(origin[1] == -0.17 and origin[2] == 0.40
+    assert(origin[1] == -0.18 and origin[2] == 0.39
         and math.abs(origin[3] - handAt[3]) < 1e-6,
         "the wheel opens in the lower field and on the support side")
     assert(math.abs(wristView.scale - 0.65 * 0.70) < 1e-6,
@@ -651,10 +734,10 @@ check("persistent wheel opens in scan without a grip and uploads only a shown de
     tick(false)
     handAt = { origin[1] + 0.05, origin[2], origin[3] }
     tick(false)
-    assert(not wristView.radialIdle and not pinnedTarget and #sent == 0)
+    assert(not wristView.radialIdle and pinnedTarget == 117 and #sent == 0)
     tick(false)
     tick(true)
-    assert(#sent == 1 and sent[1] == "hack3" and not pinnedTarget and wristView.anchorPoint == origin)
+    assert(#sent == 1 and sent[1] == "hack3" and pinnedTarget == 117 and wristView.anchorPoint == origin)
     modSettings = { 1, 0, 1, 1, 1, 0 }
     tick(false, 1.2)
     assert(wristView == nil and not settings.permanentWheel)
@@ -667,16 +750,16 @@ check("the permanent dial mirrors its placement for left-handed play", function(
     headAt = { 0.4, 0.2, 1.7 }
     tick(false)
     local origin = wristView.anchorPoint
-    assert(wristView.hand == 1 and math.abs(origin[1] - 0.17) < 1e-6 and math.abs(origin[2] - 0.40) < 1e-6)
-    assert(math.abs(origin[3] - (headAt[3] - (origin[2] - headAt[2]) * 0.5)) < 1e-6 and not pinnedTarget)
+    assert(wristView.hand == 1 and math.abs(origin[1] - 0.58) < 1e-6 and math.abs(origin[2] - 0.59) < 1e-6)
+    assert(math.abs(origin[3] - (headAt[3] - 0.18)) < 1e-6 and pinnedTarget == 117)
 end)
 
-check("looking at the floating persistent wheel holds its target until the gaze leaves", function()
+check("the automatic wheel retains the target on a glance away and a switch", function()
     settings.permanentWheel, settings.wheelAnchor = true, "floating"
     aimCandidates = { 117 }
     tick(false, 0.11)
     local origin = wristView.anchorPoint
-    assert(not pinnedTarget, "ordinary scanner aim remains free")
+    assert(pinnedTarget == 117, "opening the wheel locks the acquired actor")
     headYaw = math.atan(-origin[1], origin[2])
     headPitch = math.atan(origin[3] - headAt[3], math.sqrt(origin[1] ^ 2 + origin[2] ^ 2))
     aimCandidates = {}
@@ -692,11 +775,123 @@ check("looking at the floating persistent wheel holds its target until the gaze 
     pressStick("UI_MoveDown")
     tick(false)
     assert(wristView.target == "119" and pinnedTarget == 119 and #sent == 1)
-    headYaw, headPitch, aimCandidates, targetId = 0, 0, { 118 }, 118
-    createRows(8)
+    headYaw, headPitch, aimCandidates = 0, 0, { 118 }
+    tick(false)
+    assert(pinnedTarget == 119 and wristView.target == "119" and #sent == 1,
+        "moving the gaze off the dial preserves the last explicitly selected target")
+end)
+
+local function openGazeWheel()
+    settings.permanentWheel, settings.eyeTracking = true, true
+    gazeTarget, gazeSample = 117, Vector4.new(0, 1, 0, 1)
+    tick(false, 0.075)
+    assert(wristView and pinnedTarget == 117)
+    gazeSample = Vector4.new(0.28, 0.96, 0, 1)
+    return wristView.anchorPoint
+end
+
+local function look(frames)
+    for _ = 1, frames do tick(false, 0.05) end
+end
+
+check("the permanent wheel transfers only after a sustained gaze on a hackable target", function()
+    openGazeWheel()
+    gazeTarget = 118
+    look(5)
+    assert(pinnedTarget == 117 and aimTarget == 117 and gazeProbes >= 4)
+    gazeTarget = scanOnly
+    look(8)
+    assert(pinnedTarget == 117)
+    gazeTarget = 119
+    look(6)
+    assert(pinnedTarget == 117 and aimTarget == 117)
+    look(2)
+    assert(pinnedTarget == 119 and wristView.target == "119" and #sent == 0)
+end)
+
+check("looking back at the wheel or losing eye tracking resets fixation", function()
+    openGazeWheel()
+    gazeTarget = 118
+    look(5)
+    gazeOnWheel = true
+    look(8)
+    assert(pinnedTarget == 117)
+    gazeOnWheel = false
+    look(5)
+    local valid = gazeSample
+    gazeSample = Vector4.new(0, 0, 0, 0)
+    tick(false)
+    gazeSample = valid
+    look(5)
+    assert(pinnedTarget == 117, "no time may carry across a glance at the dial or a tracking dropout")
+    tick(false, 0.5)
+    assert(pinnedTarget == 117, "a stalled frame cannot complete a fixation")
+    look(8)
+    assert(pinnedTarget == 118 and #sent == 0)
+end)
+
+check("hand selection and confirmation keep the original eye-gaze target locked", function()
+    local origin = openGazeWheel()
+    gazeTarget = 118
+    look(5)
+    handAt = origin
+    tick(false)
+    handAt = { origin[1] + 0.065, origin[2], origin[3] }
+    look(8)
+    assert(pinnedTarget == 117 and wristView.target == "117" and #sent == 0)
     tick(true)
-    assert(not pinnedTarget and wristView.target == "118" and #sent == 1,
-        "looking away immediately reacquires without sending the previous selection")
+    assert(pinnedTarget == 117 and #sent == 1)
+    handAt = { 0, 0, 0 }
+    look(3)
+    assert(pinnedTarget == 117)
+    look(8)
+    assert(pinnedTarget == 118 and #sent == 1)
+end)
+
+check("stick takes priority and a refused gaze transfer preserves the last valid target", function()
+    openGazeWheel()
+    gazeTarget = 118
+    look(6)
+    cycleCandidates[1] = 119
+    pressStick("UI_MoveDown")
+    tick(false, 0.05)
+    assert(pinnedTarget == 119)
+    look(4)
+    assert(pinnedTarget == 119, "manual switch resets the pending fixation")
+    lockRefused[118] = true
+    look(8)
+    assert(pinnedTarget == 119 and #sent == 0)
+end)
+
+check("moving the hand past the rim releases a stale detent for gaze transfer", function()
+    local origin = openGazeWheel()
+    handAt = origin
+    tick(false)
+    handAt = { origin[1] + 0.065, origin[2], origin[3] }
+    tick(false)
+    assert(not wristView.radialIdle)
+    handAt = { origin[1] + 0.25, origin[2], origin[3] }
+    gazeTarget = 118
+    look(8)
+    assert(pinnedTarget == 118 and wristView.radialIdle and #sent == 0)
+end)
+
+check("device takeover and classic mode give the panel and inputs back to the game", function()
+    openGazeWheel()
+    local updates = linkUpdates
+    controllingDevice = true
+    local called = false
+    overrides.OnAction(ctrl, "UI_ApplyAndClose", {}, function() called = true end)
+    assert(called, "device controls should resume before the next update")
+    tick(false)
+    assert(compactView and not wristView and not pinnedTarget and not stickListening and not detailsTarget)
+    assert(linkUpdates > updates)
+    controllingDevice = false
+    tick(false)
+    assert(wristView and not compactView)
+    settings.classicCompact = true
+    tick(false)
+    assert(compactView and not wristView and not pinnedTarget and #sent == 0)
 end)
 
 check("the permanent wheel opens beside a downward scan and holds its target", function()
@@ -705,10 +900,10 @@ check("the permanent wheel opens beside a downward scan and holds its target", f
     chestAt, bodyYaw = { 0.05, 0.02, 1.35 }, math.pi / 2
     tick(false, 0.11)
     local origin = wristView.anchorPoint
-    local height = headAt[3] - 0.45 * 0.5
-    assert(math.abs(origin[1] + 0.19) < 1e-6 and math.abs(origin[2] - 0.45) < 1e-6
-        and math.abs(origin[3] - height) < 1e-6, "the chest anchor uses the same height limit even when looking down")
-    assert(not pinnedTarget, "looking straight at the lower target still uses ordinary scanner aim")
+    local height = headAt[3] - 0.18
+    assert(math.abs(origin[1] + 0.18) < 1e-6 and math.abs(origin[2] - 0.39) < 1e-6
+        and math.abs(origin[3] - height) < 1e-6, "placement does not drop with the chest bone or head pitch")
+    assert(pinnedTarget == 117, "the lower target is locked before the glance towards the wheel")
     settings.permanentWheel = false
     tick(false)
     headPitch, settings.permanentWheel = 0, true
@@ -724,27 +919,82 @@ check("the permanent wheel opens beside a downward scan and holds its target", f
         "looking at the chest-level wheel preserves the lower target")
     bodyAt = { 1, 0.5, -0.20 }
     tick(false)
-    assert(math.abs(origin[1] - 0.81) < 1e-6 and math.abs(origin[2] - 0.95) < 1e-6
+    assert(math.abs(origin[1] - 0.82) < 1e-6 and math.abs(origin[2] - 0.89) < 1e-6
         and math.abs(origin[3] - (height - 0.20)) < 1e-6, "the wheel follows V's movement")
 end)
 
-check("persistent wheel follows aim and discards a click from the previous target", function()
+check("the lower automatic wheel holds the target through a progressive glance", function()
+    settings.permanentWheel, settings.permanentWheelHeight = true, 2
+    aimCandidates = { 117 }
+    tick(false, 0.11)
+    local origin = wristView.anchorPoint
+    assert(math.abs(origin[3] - (headAt[3] - 0.23)) < 1e-6 and pinnedTarget == 117)
+    local yaw = math.atan(-origin[1], origin[2])
+    local pitch = math.atan(origin[3] - headAt[3], math.sqrt(origin[1] ^ 2 + origin[2] ^ 2))
+    headYaw, headPitch = yaw * 0.23, pitch * 0.23
+    aimCandidates = {}
+    tick(false, 0.11)
+    assert(wristView and wristView.target == "117" and pinnedTarget == 117,
+        "the scanner lost its candidate before the headset pointed at the wheel face")
+    headYaw, headPitch = yaw, pitch
+    tick(false, 0.11)
+    assert(wristView and pinnedTarget == 117)
+    headYaw, headPitch, headAzimuth = -yaw, 0, 71
+    aimCandidates, targetId = { 118 }, 118
+    createRows(8)
+    tick(false, 0.11)
+    assert(pinnedTarget == 118 and wristView.target == "118", "an invalidated lock allows a new target")
+end)
+
+check("the permanent wheel ignores small gaze changes and discards a click after lock loss", function()
     settings.permanentWheel = true
     tick(false)
-    handAt = { 0.08, 0.4, 1.2 }
+    local origin = wristView.anchorPoint
+    handAt = origin
     tick(false)
-    assert(wristView.target == "117" and not wristView.radialIdle and not pinnedTarget)
-    targetId = 118
+    handAt = { origin[1] + 0.08, origin[2], origin[3] }
+    tick(false)
+    assert(wristView.target == "117" and not wristView.radialIdle and pinnedTarget == 117)
+    headYaw, headAzimuth, aimCandidates = math.rad(10), 10, { 118 }
+    tick(false)
+    assert(wristView.target == "117" and pinnedTarget == 117 and #sent == 0)
+    targetId, headAzimuth = 118, 71
     createRows(8)
     tick(true)
-    assert(wristView.target == "118" and not pinnedTarget and #sent == 0)
+    assert(wristView.target == "118" and pinnedTarget == 118 and #sent == 0)
+    headAzimuth = 0
+    local nextOrigin = wristView.anchorPoint
+    assert(nextOrigin ~= origin, "the wheel reanchors when it acquires a new actor after a wide turn")
+    handAt = nextOrigin
+    tick(false)
+    handAt = { nextOrigin[1] + 0.05, nextOrigin[2], nextOrigin[3] }
     tick(false)
     tick(true)
-    assert(#sent == 1 and not pinnedTarget)
+    assert(#sent == 1 and pinnedTarget == 118)
     cycleCandidates[1] = 119
     pressStick("UI_MoveDown")
     tick(false)
     assert(wristView and wristView.target == "119" and pinnedTarget == 119)
+end)
+
+check("seated height, opening-zone independence and depth guards for the permanent wheel", function()
+    headAt = { 0.15, 0.10, 1.22 }
+    modSettings = { 1, 1, 1, 1, 0, 1, 0, 2 }
+    tick(false, 1.2)
+    local origin = wristView.anchorPoint
+    assert(math.abs(origin[3] - 0.99) < 1e-6 and math.abs(origin[2] - 0.49) < 1e-6)
+    handAt = { origin[1], origin[2] - 0.20, origin[3] }
+    tick(false)
+    handAt = { origin[1] + 0.08, origin[2] - 0.20, origin[3] }
+    tick(true)
+    assert(#sent == 0 and wristView.radialIdle, "a grip off the wheel's plane must not upload")
+    handAt = origin
+    tick(false)
+    tick(true)
+    assert(wristView.anchorPoint == origin and #sent == 0, "centre click clears selection without closing the wheel")
+    modSettings[8] = 0
+    tick(false, 1.2)
+    assert(math.abs(wristView.anchorPoint[3] - 1.09) < 1e-6)
 end)
 
 check("persistent wheel gives the physical cable and native minigame priority", function()
@@ -766,6 +1016,25 @@ check("persistent wheel gives the physical cable and native minigame priority", 
     twoHanded = false
     tick(true)
     assert(wristView and #sent == 0, "holding the grip during resumption cannot send an upload")
+end)
+
+check("a blocked upload releases the permanent wheel for the next eligible target", function()
+    settings.permanentWheel = true
+    tick(false)
+    local origin = wristView.anchorPoint
+    handAt = origin
+    tick(false)
+    handAt = { origin[1] + 0.06, origin[2], origin[3] }
+    tick(false)
+    occluded = true
+    tick(true)
+    assert(pinnedTarget == nil and #sent == 0, "validating the upload uses fresh line of sight")
+    tick(true)
+    assert(wristView == nil and #sent == 0)
+    occluded, targetId = false, 118
+    createRows(8)
+    tick(false)
+    assert(wristView and pinnedTarget == 118 and #sent == 0, "the next available target can open a fresh wheel")
 end)
 
 check("a rendering failure returns the native list and its inputs", function()
@@ -811,6 +1080,26 @@ check("release gate suppresses the wheel even with an old saved value", function
     modSettings = { 1, 0, 1, 1, 0, 1, 1 }
     tick(false, 1.2)
     assert(wristView == nil and not settings.permanentWheel and settings.freezeWorld)
+end)
+
+check("saved personal link handoff option uses its reserved slot", function()
+    modSettings = { 1, 0, 1, 1, 0, 0, 0, 1, 0, 0 }
+    tick(false, 1.2)
+    assert(not settings.personalLinkHandoff)
+    modSettings[10] = 1
+    tick(false, 1.2)
+    assert(settings.personalLinkHandoff)
+end)
+
+check("an unavailable gaze REDscript method keeps headset aim working", function()
+    modSettings = { 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1 }
+    aimCandidates = { 117 }
+    gazeTarget, gazeSample = 256, Vector4.new(0.3, 0.9, 0, 1)
+    gazeMethodFails = true
+    tick(false, 1.2)
+    assert(settings.eyeTracking and gazeReadCount == 1 and aimTarget == 117 and reticlePoint.x == 0)
+    tick(false)
+    assert(gazeReadCount == 1 and aimTarget == 117 and #sent == 0)
 end)
 
 events.onShutdown()

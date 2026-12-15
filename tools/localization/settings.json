@@ -1,17 +1,122 @@
 {
-  "Wheel": ["Quickhack wheel", "Roue de piratage rapide"],
-  "Opening": ["Wheel opening zone", "Zone d’ouverture de la roue"],
-  "OpeningDescription": ["The wheel opens at your support hand. Restrict the opening click to the chest area or allow it anywhere.", "La roue s’ouvre à la position de la main de soutien. Tu peux limiter son ouverture à la zone devant le torse."],
-  "Chest": ["In front of the chest", "Devant le torse"],
-  "Anywhere": ["Anywhere", "Partout"],
-  "Size": ["Wheel size", "Taille de la roue"],
-  "SizeDescription": ["Size of the wheel and quickhack details.", "Taille de la roue et des détails des piratages rapides."],
-  "Small": ["Small", "Petite"],
-  "Medium": ["Medium", "Moyenne"],
-  "Large": ["Large", "Grande"],
-  "SwitchTargets": ["Switch targets with the stick", "Changer de cible au stick"],
-  "SwitchTargetsDescription": ["With the wheel open, move the left stick down to select a target to the right, or up to select one to the left.", "Roue ouverte, pousse le stick gauche vers le bas pour sélectionner une cible à droite ou vers le haut pour en sélectionner une à gauche."],
-  "Breach": ["Breach minigame", "Mini-jeu d’intrusion"],
-  "FreezeWorld": ["Freeze world", "Figer le monde"],
-  "FreezeWorldDescription": ["Freeze the world during the VR breach minigame. Hand tracking and panel controls remain active.", "Fige le monde pendant le mini-jeu d’intrusion VR. Les mouvements des mains et les commandes du panneau restent actifs."]
+  "Wheel": [
+    "Quickhack wheel",
+    "Roue de piratage rapide"
+  ],
+  "Opening": [
+    "Wheel opening zone",
+    "Zone d’ouverture de la roue"
+  ],
+  "OpeningDescription": [
+    "Choose where the manual wheel can be opened: in front of the chest or anywhere.",
+    "Choisis où ouvrir la roue manuelle : devant le torse ou partout."
+  ],
+  "Chest": [
+    "In front of the chest",
+    "Devant le torse"
+  ],
+  "Anywhere": [
+    "Anywhere",
+    "Partout"
+  ],
+  "Size": [
+    "Wheel size",
+    "Taille de la roue"
+  ],
+  "SizeDescription": [
+    "Size of the wheel and quickhack details.",
+    "Taille de la roue et des détails des piratages rapides."
+  ],
+  "Small": [
+    "Small",
+    "Petite"
+  ],
+  "Medium": [
+    "Medium",
+    "Moyenne"
+  ],
+  "Large": [
+    "Large",
+    "Grande"
+  ],
+  "SwitchTargets": [
+    "Switch targets with the stick",
+    "Changer de cible au stick"
+  ],
+  "SwitchTargetsDescription": [
+    "With the wheel open, move the left stick down to select a target to the right, or up to select one to the left.",
+    "Roue ouverte, pousse le stick gauche vers le bas pour sélectionner une cible à droite ou vers le haut pour en sélectionner une à gauche."
+  ],
+  "Breach": [
+    "Breach minigame",
+    "Mini-jeu d’intrusion"
+  ],
+  "FreezeWorld": [
+    "Freeze world",
+    "Figer le monde"
+  ],
+  "FreezeWorldDescription": [
+    "Freeze the world during the VR breach minigame. Hand tracking and panel controls remain active.",
+    "Fige le monde pendant le mini-jeu d’intrusion VR. Les mouvements des mains et les commandes du panneau restent actifs."
+  ],
+  "PermanentWheel": [
+    "Automatic wheel in scanner",
+    "Roue automatique dans le scanner"
+  ],
+  "PermanentWheelDescription": [
+    "Show the wheel when you scan a hackable target. Move your support hand through the centre to arm selection.",
+    "Affiche la roue quand tu scannes une cible piratable. Passe la main de soutien au centre pour activer la sélection."
+  ],
+  "WheelHeight": [
+    "Automatic wheel height",
+    "Hauteur de la roue automatique"
+  ],
+  "WheelHigh": [
+    "High",
+    "Haute"
+  ],
+  "WheelMiddle": [
+    "Middle",
+    "Moyenne"
+  ],
+  "WheelLow": [
+    "Low",
+    "Basse"
+  ],
+  "PersonalLink": [
+    "Personal link",
+    "Lien personnel"
+  ],
+  "PersonalLinkHandoff": [
+    "Personal Link Cable hand-off",
+    "Relais vers Personal Link Cable"
+  ],
+  "PersonalLinkHandoffDescription": [
+    "With Personal Link Cable installed, hand over compatible devices with a physical port and no standard Breach Protocol.",
+    "Si Personal Link Cable est installé, lui confier les appareils compatibles dotés d’une prise physique et sans protocole d’intrusion standard."
+  ],
+  "Targeting": [
+    "Targeting",
+    "Ciblage"
+  ],
+  "WheelHeightDescription": [
+    "Only applies to the automatic wheel in the scanner.",
+    "S’applique uniquement à la roue automatique dans le scanner."
+  ],
+  "EyeTracking": [
+    "Eye tracking in the scanner",
+    "Suivi oculaire dans le scanner"
+  ],
+  "EyeTrackingDescription": [
+    "Select scanner targets with your eyes. Requires the OpenXR gaze bridge and a headset with eye tracking.",
+    "Sélectionne les cibles du scanner avec les yeux. Nécessite le pont OpenXR et un casque doté du suivi oculaire."
+  ],
+  "ClassicCompact": [
+    "Compact classic scanner",
+    "Scanner classique compact"
+  ],
+  "ClassicCompactDescription": [
+    "Use the game's quickhack list at a smaller size. This mode is automatic when controlling a camera or turret.",
+    "Affiche la liste de piratage du jeu en plus petit. Ce mode s’active automatiquement quand tu contrôles une caméra ou une tourelle."
+  ]
 }
