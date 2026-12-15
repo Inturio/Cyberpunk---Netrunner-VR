@@ -113,20 +113,6 @@ local function fixedPlacement(point)
         orientation = f.orientation }
 end
 
--- Catch the glance towards the permanent dial before the scanner releases its target.
--- At its opening position this enters about five degrees towards the dial and excludes straight-ahead gaze.
-function Wrist.lookingAt(point, held)
-    local f = viewFrame()
-    if not f then return false end
-    local dx, dy, dz = point[1] - f.head.x, point[2] - f.head.y, point[3] - f.head.z
-    local depth = dx * f.forward[1] + dy * f.forward[2] + dz * f.forward[3]
-    if depth <= 0 then return false end
-    local x = dx * f.right[1] + dy * f.right[2] + dz * f.right[3]
-    local y = dx * f.up[1] + dy * f.up[2] + dz * f.up[3]
-    local radius = held and 0.163 or 0.153
-    return x * x + y * y <= radius * radius
-end
-
 -- Halo: inner dashed circle, outer graduation, a rotating sweep and pointer on the selection.
 -- A stroke over a dark outline, so the halo reads against the scanner's bright green scenery.
 local function stroke(parent, x1, y1, x2, y2, thickness, color, opacity)
@@ -827,6 +813,30 @@ function Wrist.update(view, elapsed)
     pcall(release)
     s.disabled = true
     return false
+end
+
+-- Intersect the view-space gaze with the same plane and pixel scale used to paint the dial.
+function Wrist.gazeOverWheel(gaze, origin, scale)
+    if not s.shown then return nil end
+    local frame = viewFrame()
+    if not frame or not (gaze.y > 0) then return nil end
+    local dx, dy, dz = origin[1] - frame.head.x, origin[2] - frame.head.y, origin[3] - frame.head.z
+    local function project(axis)
+        return dx * axis[1] + dy * axis[2] + dz * axis[3]
+    end
+    local depth = project(frame.forward)
+    if depth <= 0 then return false end
+    local distance = depth / gaze.y
+    local pixels = pixelsPerMetre / scale
+    local x = (distance * gaze.x - project(frame.right)) * pixels
+    local y = (project(frame.up) - distance * gaze.z) * pixels
+    local margin = 12
+    if x * x + y * y <= (cx + margin) ^ 2 then return true end
+    local card = s.details
+    if not card or not card.visible then return false end
+    x, y = x + anchorX, y + anchorY
+    return x >= card.left - margin and x <= card.left + detailWidth * card.scale + margin
+        and y >= card.top - margin and y <= card.top + card.height * card.scale + margin
 end
 
 -- False once the dial has failed for good: the native quickhack list is then the fallback.

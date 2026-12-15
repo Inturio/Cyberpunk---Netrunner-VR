@@ -5,6 +5,12 @@ local textWidgets = {}
 local function widget()
     return setmetatable({}, { __index = function(_, key)
         if key == "SetText" then return function(self, value) self.text = value; textWidgets[value] = self end end
+        if key == "SetFontSize" then
+            return function(_, size)
+                assert(type(size) == "number" and size == math.floor(size)
+                    and size >= 1 and size <= 2147483647, "SetFontSize requires a positive Int32")
+            end
+        end
         if key == "SetTintColor" then return function(self, value) self.tint = value end end
         if key == "SetMargin" then return function(self, value) self.margin = value end end
         if key == "SetVisible" then return function(self, value) self.visible = value end end
@@ -62,6 +68,27 @@ end
 Vector3 = { new = function(x, y, z) return { x, y, z } end }
 local logs = {}
 spdlog = { info = function(line) logs[#logs + 1] = line end, warning = function(line) logs[#logs + 1] = line end }
+local Panel = require("breach_panel")
+-- REDscript and the native grid bridge accept square grids from 2 through 9.
+for dimension = 2, 9 do
+    local ok, err = pcall(function()
+        local preview = Panel.build(widget(), dimension)
+        local view = {
+            cells = {}, playable = {}, buffer = {}, capacity = 6, network = {},
+            programs = { "-\nPremier\nFF  1C\nRécompense A\n10" },
+        }
+        for index = 1, dimension * dimension do view.cells[index] = "FF" end
+        view.playable[1] = true
+        Panel.paint(preview, view)
+        assert(#preview.cells == dimension * dimension and preview.cells[#view.cells].value == "FF")
+    end)
+    assert(ok, ("grid %dx%d: %s"):format(dimension, dimension, tostring(err)))
+end
+if arg[2] == "--panel-dimensions" then
+    print("OK - panel dimensions 2x2 through 9x9")
+    return
+end
+
 local entity = { FindComponentByName = function(_, name)
     local level = name:match("^backing_(%d+)$")
     return level and glass[tonumber(level)] or name == "vrp_menu_ui" and component
@@ -631,7 +658,21 @@ assert(frame(30.1) and finishes == 3, "an unattended result is submitted through
 assert(not frame() and retained[disconnects] == true, "result expiry waits for manual cable removal")
 Breach.shutdown()
 assert(removals == spawnCount and not shown and not enabled and closes == disconnects and routeWrites == 2)
-local Panel = require("breach_panel")
+
+-- A third-party jack may still be playing its insertion while the overlay is open.
+routeQueued = false
+Breach.update(player, 0.02, nil, "parked")
+assert(enabled)
+Breach.shutdown(nil, "overlay", true)
+assert(enabled, "keep catching a delayed third-party signal during the overlay")
+routeQueued = true
+local beforeDelayedCancel = disconnects
+Breach.shutdown(device, "overlay", true)
+assert(enabled and disconnects == beforeDelayedCancel + 1 and not shown,
+    "a late request is cancelled while the overlay stays open")
+Breach.shutdown()
+assert(not enabled)
+
 local preview = Panel.build(widget(), 2)
 local programs = {
     "-\nPremier\nFF  1C\nRécompense A\n10",

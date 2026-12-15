@@ -90,11 +90,6 @@ local Theme = require("theme")
 local Locale = require("locale")
 local C = Theme.color
 local Wrist = require("wrist")
-assert(Wrist.lookingAt({ 0, 0.29, 0.38 }), "gaze intersects the wheel face")
-assert(not Wrist.lookingAt({ -0.13, 0.29, 0.38 }, true), "ordinary forward gaze clears even a held wheel")
-assert(not Wrist.lookingAt({ 0, -0.29, 0.38 }), "a wheel behind the eyes does not hold the gaze")
-assert(not Wrist.lookingAt({ 0.158, 0.29, 0.5 }) and Wrist.lookingAt({ 0.158, 0.29, 0.5 }, true),
-    "a held gaze has a small exit margin around the wheel edge")
 local rows = {
     { label = "Surchauffe", cost = 5, state = "ready" },
     { label = "Court-circuit", cost = 10, state = "blocked", cooldown = 0.5 },
@@ -110,6 +105,16 @@ assert(attachment.visible and anchor.x < 0 and spawns == 0)
 local firstDescription = textWidgets[view.description]
 local panel = firstDescription.parent
 assert(panel.visible and firstDescription.wrap == 904 and panel.parent == attachment)
+local function rayTo(x, y, z)
+    return Vector4.new((x - headX) / y, 1, (z - 0.5) / y, 1)
+end
+do
+    local cardOffsetX = (panel.margin.left - attachment.size.X / 2 + panel.size.X * panel.scale.X / 2) / 3200
+    local cardOffsetY = (panel.margin.top - attachment.size.Y / 2 + panel.size.Y * panel.scale.Y / 2) / 3200
+    local origin = { anchor.x, anchor.y, anchor.z }
+    assert(Wrist.gazeOverWheel(rayTo(anchor.x + cardOffsetX, anchor.y, anchor.z - cardOffsetY), origin, 1) == true,
+        "the visible card also blocks gaze transfer")
+end
 assert(panel.margin.top > attachment.size.Y / 2 + 360, "the description sits below the wheel")
 assert(firstDescription.margin.top > textWidgets[view.title].margin.top)
 assert(textWidgets["Quickhack  ·  Combat"] and textWidgets["1 / 2"], "card header names category and position")
@@ -184,8 +189,14 @@ view.radialIdle = true
 assert(Wrist.update(view, 1 / 90) and not panel.visible, "an idle wheel hides the card")
 view.radialIdle = false
 view.anchor, view.floatingOffset, view.scale = "floating", { 0.42, -0.1, -0.32 }, 0.65
+screenYOffset = 0
 assert(Wrist.update(view, 1 / 90))
 local startX = anchor.x
+local origin = { anchor.x, anchor.y, anchor.z }
+assert(Wrist.gazeOverWheel(rayTo(anchor.x, anchor.y, anchor.z), origin, view.scale) == true,
+    "the displayed wheel centre blocks gaze transfer")
+assert(Wrist.gazeOverWheel(rayTo(anchor.x + 0.2, anchor.y, anchor.z), origin, view.scale) == false,
+    "the nearby scene remains available for gaze transfer")
 headX = 0.2
 assert(Wrist.update(view, 1 / 90) and anchor.x == startX, "the wheel stays still when the head translates")
 bodyX = 0.2

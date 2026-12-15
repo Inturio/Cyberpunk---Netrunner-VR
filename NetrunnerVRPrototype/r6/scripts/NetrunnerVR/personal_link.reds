@@ -164,6 +164,20 @@ public final func NetrunnerVRLinkHeldSocket() -> array<Vector4> {
   return result;
 }
 
+// Personal Link can handle additional devices. Only expose real slots on devices outside the
+// standard network route, with no quest interaction to override.
+@addMethod(Device)
+public final func NetrunnerVRLinkExternalSocket() -> array<Vector4> {
+  let empty: array<Vector4>;
+  let ps = this.NetrunnerVRLinkController();
+  if !IsDefined(ps) || ps.HasNetworkBackdoor() || !ps.IsInteractive() || !ps.IsPowered()
+    || ps.IsDisabled() || ps.IsMarkedAsQuest() || ps.IsAnyMasterFlaggedAsQuest()
+    || IsNameValid(ps.GetFactToDisableQuestMarkName()) {
+    return empty;
+  };
+  return this.NetrunnerVRLinkHeldSocket();
+}
+
 // 0 not connected, 1 connecting, 2 connected, 3 disconnecting.
 @addMethod(ScriptableDeviceComponentPS)
 public final func NetrunnerVRLinkStatusCode() -> Int32 {

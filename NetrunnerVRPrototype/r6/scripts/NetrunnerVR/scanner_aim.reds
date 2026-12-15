@@ -32,20 +32,44 @@ public final func NetrunnerVRReadScannerRay() -> array<Vector4> {
 
 @addMethod(HUDManager)
 private final func NetrunnerVRAimCamera(out origin: Vector4, out forward: Vector4) -> Bool {
-  let camera: ref<CameraSystem> = GameInstance.GetCameraSystem(this.GetGameInstance());
+  let headset: Vector4;
+  return NetrunnerVRScannerRay(this.GetGameInstance(), headset, origin, forward);
+}
+
+private func NetrunnerVRScannerRay(game: GameInstance, gaze: Vector4, out origin: Vector4, out forward: Vector4, opt gazeOnly: Bool) -> Bool {
+  let camera: ref<CameraSystem> = GameInstance.GetCameraSystem(game);
   let transform: Transform;
+  let lengthSquared: Float;
   if !IsDefined(camera) || !camera.GetActiveCameraWorldTransform(transform) {
     return false;
   };
   origin = Transform.GetPosition(transform);
   origin.W = 1.0;
-  forward = camera.GetActiveCameraForward();
-  forward.W = 0.0;
-  if Vector4.Dot(forward, forward) < 0.25 {
+  // The bridge returns a direction in view space, mapped to Cyberpunk's +Y forward basis.
+  if gaze.W > 0.5 {
+    gaze.W = 0.0;
+    lengthSquared = Vector4.Dot(gaze, gaze);
+    if gaze.Y > 0.0 && lengthSquared > 0.25 && lengthSquared < 4.0 {
+      forward = Transform.TransformVector(transform, gaze);
+      forward.W = 0.0;
+      lengthSquared = Vector4.Dot(forward, forward);
+      if lengthSquared > 0.25 && lengthSquared < 4.0 {
+        forward = Vector4.Normalize(forward);
+        return true;
+      };
+    };
+  };
+  if gazeOnly {
     return false;
   };
-  forward = Vector4.Normalize(forward);
-  return true;
+  forward = camera.GetActiveCameraForward();
+  forward.W = 0.0;
+  lengthSquared = Vector4.Dot(forward, forward);
+  if lengthSquared >= 0.25 && lengthSquared < 4.0 {
+    forward = Vector4.Normalize(forward);
+    return true;
+  };
+  return false;
 }
 
 // A target the companion may pick: anything the scanner shows (passers-by and vehicles included,
@@ -122,7 +146,35 @@ private final func NetrunnerVRSetAim(target: EntityID, raw: EntityID) -> Bool {
 // Refreshes the pick along the camera forward, optionally excluding a previously released actor.
 // Returns true with a pick.
 @addMethod(HUDManager)
-public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
+public final func NetrunnerVRRefreshGazeAim(gaze: Vector4) -> Bool {
+  let empty: EntityID;
+  return this.NetrunnerVRRefreshCenterAim(empty, gaze);
+}
+
+@addMethod(HUDManager)
+public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID, opt gaze: Vector4) -> Bool {
+  let point: Vector4;
+  let rawId: EntityID;
+  let rawAngle: Float;
+  let target: EntityID = this.NetrunnerVRFindAim(exclude, gaze, false, point, rawId, rawAngle);
+  this.nrvAimPoint = point;
+  this.nrvAimRawAngle = rawAngle;
+  return this.NetrunnerVRSetAim(target, rawId);
+}
+
+// Test a potential transfer while the wheel still owns the scanner's current target.
+@addMethod(HUDManager)
+public final func NetrunnerVRProbeGazeTarget(gaze: Vector4) -> EntityID {
+  let empty: EntityID;
+  let point: Vector4;
+  let rawId: EntityID;
+  let rawAngle: Float;
+  return this.NetrunnerVRFindAim(empty, gaze, true, point, rawId, rawAngle);
+}
+
+@addMethod(HUDManager)
+private final func NetrunnerVRFindAim(exclude: EntityID, gaze: Vector4, gazeProbe: Bool, out pick: Vector4,
+                                    out rawId: EntityID, out rawAngle: Float) -> EntityID {
   let game: GameInstance = this.GetGameInstance();
   let player: ref<GameObject> = this.GetPlayer();
   let targeting: ref<TargetingSystem> = GameInstance.GetTargetingSystem(game);
@@ -146,18 +198,22 @@ public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
   let i: Int32;
   let best: Int32;
   let checks: Int32;
-  let rawId: EntityID;
   let rawCost: Float = 1000.0;
+  let limit: Float = gazeProbe ? 3.0 : 6.0;
+  // Nearby targets still need a small gaze cone before an existing lock can move.
+  let maxWidthAllowance: Float = gazeProbe ? 5.0 : 90.0;
+  rawAngle = 180.0;
   if NotEquals(this.GetActiveMode(), ActiveMode.FOCUS) || this.IsHackingMinigameActive()
-    || !IsDefined(player) || !IsDefined(targeting) || !this.NetrunnerVRAimCamera(origin, forward) {
-    this.nrvAimRawAngle = 180.0;
-    return this.NetrunnerVRSetAim(empty, empty);
+    || !IsDefined(player) || !IsDefined(targeting) {
+    return empty;
   };
   // The controlled device supplies its own ray. A headset ray would select around V instead of the device.
   if this.NetrunnerVRStockCameraActive() {
-    this.nrvAimRawAngle = 180.0;
-    this.nrvAimPoint = Vector4(0.0, 0.0, 0.0, 0.0);
-    return this.NetrunnerVRSetAim(empty, this.m_scannerTarget);
+    rawId = this.m_scannerTarget;
+    return empty;
+  };
+  if !NetrunnerVRScannerRay(game, gaze, origin, forward, gazeProbe) {
+    return empty;
   };
   // Every targetable part in view; hackability is checked below, after the cheap angle test.
   // (The game's TSF_Quickhackable also requires aggressive NPCs and would skip civilians.)
@@ -185,11 +241,11 @@ public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
       if IsDefined(object) && IsDefined(this.NetrunnerVRAimObject(object.GetEntityID())) {
         id = object.GetEntityID();
         // Body width forgives a near miss; the current pick keeps a small advantage.
-        cost = angle - Rad2Deg(AtanF(0.32, distance));
-        if Equals(id, this.nrvAimTarget) {
+        cost = angle - MinF(Rad2Deg(AtanF(0.32, distance)), maxWidthAllowance);
+        if !gazeProbe && Equals(id, this.nrvAimTarget) {
           cost -= 2.0;
         };
-        if cost < 6.0 {
+        if cost < limit && (!gazeProbe || IsDefined(this.NetrunnerVRLockObject(id))) {
           slot = ArrayFindFirst(ids, id);
           if slot < 0 {
             ArrayPush(ids, id);
@@ -222,11 +278,11 @@ public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
     distance = Vector4.Length(delta);
     if distance > 0.4 {
       angle = Rad2Deg(AcosF(ClampF(Vector4.Dot(delta, forward) / distance, -1.0, 1.0)));
-      cost = angle - Rad2Deg(AtanF(0.32, distance));
-      if Equals(id, this.nrvAimTarget) {
+      cost = angle - MinF(Rad2Deg(AtanF(0.32, distance)), maxWidthAllowance);
+      if !gazeProbe && Equals(id, this.nrvAimTarget) {
         cost -= 2.0;
       };
-      if cost < 6.0 {
+      if cost < limit && (!gazeProbe || IsDefined(this.NetrunnerVRLockObject(id))) {
         slot = ArrayFindFirst(ids, id);
         if slot < 0 {
           ArrayPush(ids, id);
@@ -245,7 +301,10 @@ public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
       };
     };
   };
-  this.nrvAimRawAngle = rawCost;
+  rawAngle = rawCost;
+  if rawCost >= limit {
+    rawId = empty;
+  };
   // Try the cheapest candidates in order; only they pay for a sight test.
   checks = 0;
   while checks < 4 && ArraySize(ids) > 0 {
@@ -259,15 +318,15 @@ public final func NetrunnerVRRefreshCenterAim(opt exclude: EntityID) -> Bool {
     };
     if !Equals(ids[best], exclude) && (this.NetrunnerVRStockOccludedTarget(this.NetrunnerVRAimObject(ids[best]))
       || this.NetrunnerVRAimSightClear(origin, points[best])) {
-      this.nrvAimPoint = points[best];
-      return this.NetrunnerVRSetAim(ids[best], rawCost < 6.0 ? rawId : empty);
+      pick = points[best];
+      return ids[best];
     };
     ArrayErase(ids, best);
     ArrayErase(points, best);
     ArrayErase(costs, best);
     checks += 1;
   };
-  return this.NetrunnerVRSetAim(empty, rawCost < 6.0 ? rawId : empty);
+  return empty;
 }
 
 // Finds a visible neighbour on the requested side, without changing scanner aim or the current lock.
@@ -422,29 +481,23 @@ public final func NetrunnerVRCenterAimRaw() -> EntityID {
 
 // Where the aim marker sits: on the pick, or along the forward at the first obstacle (max 25 m).
 @addMethod(PlayerPuppet)
-public final func NetrunnerVRCenterAimPoint() -> Vector4 {
+public final func NetrunnerVRCenterAimPoint(opt gaze: Vector4) -> Vector4 {
   let hud: ref<HUDManager> = this.GetHudManager();
-  let camera: ref<CameraSystem> = GameInstance.GetCameraSystem(this.GetGame());
-  let transform: Transform;
   let origin: Vector4;
   let forward: Vector4;
   let far: Vector4;
   let collision: TraceResult;
   let empty: Vector4;
-  if !IsDefined(camera) || !camera.GetActiveCameraWorldTransform(transform) {
+  let psm: ref<IBlackboard> = this.GetPlayerStateMachineBlackboard();
+  if IsDefined(psm) && psm.GetBool(GetAllBlackboardDefs().PlayerStateMachine.IsControllingDevice) {
+    gaze.W = 0.0;
+  };
+  if !NetrunnerVRScannerRay(this.GetGame(), gaze, origin, forward) {
     return empty;
   };
   if IsDefined(hud) && IsDefined(hud.NetrunnerVRAimObject(hud.NetrunnerVRCenterAimTarget())) {
     return hud.NetrunnerVRCenterAimPick();
   };
-  origin = Transform.GetPosition(transform);
-  origin.W = 1.0;
-  forward = camera.GetActiveCameraForward();
-  forward.W = 0.0;
-  if Vector4.Dot(forward, forward) < 0.25 {
-    return empty;
-  };
-  forward = Vector4.Normalize(forward);
   far = origin + forward * 25.0;
   far.W = 1.0;
   if GameInstance.GetSpatialQueriesSystem(this.GetGame())

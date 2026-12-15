@@ -120,7 +120,8 @@ function Theme.text(parent, x, y, size, color, options)
         node:SetFontFamily(options.label and Theme.fontLabel or Theme.font,
             options.style or (options.label and "Book" or "Medium"))
     end
-    node:SetFontSize(size)
+    -- CET expects Int32 even when the layout computes a fractional size.
+    node:SetFontSize(math.floor(size + 0.5))
     if options.upper then pcall(function() node:SetLetterCase(textLetterCase.UpperCase) end) end
     if options.wrap then node:SetWrappingAtPosition(options.wrap) end
     Theme.tint(node, color, options.opacity or 1)

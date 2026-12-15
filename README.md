@@ -6,9 +6,9 @@
 
 **Hand-operated quickhacks, a headset-aligned 3D scanner, a physical wrist personal link, and touch-operated Breach Protocol for Cyberpunk 2077 VR.**
 
-[![Cyberpunk 2077](https://img.shields.io/badge/Cyberpunk%202077-2.50-fcee09?style=for-the-badge&logoColor=black)](https://www.cyberpunk.net/)
+[![Cyberpunk 2077](https://img.shields.io/badge/Cyberpunk%202077-2.50%20%7C%202.51-fcee09?style=for-the-badge&logoColor=black)](https://www.cyberpunk.net/)
 [![Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-39733-da8e35?style=for-the-badge)](https://www.nexusmods.com/cyberpunk2077/mods/39733)
-[![VR Port](https://img.shields.io/badge/Cyberpunk%20VR%20Port-0.2.5.9%20%7C%200.2.45-00f0ff?style=for-the-badge)](https://github.com/dariulone/cyberpunk-vr-port)
+[![VR Port](https://img.shields.io/badge/Cyberpunk%20VR%20Port-0.2.7%20%7C%200.2.5.9%20%7C%200.2.45-00f0ff?style=for-the-badge)](https://github.com/dariulone/cyberpunk-vr-port)
 [![CET](https://img.shields.io/badge/CET-1.38.1-ff2a6d?style=for-the-badge)](https://github.com/maximegmd/CyberEngineTweaks)
 [![Languages](https://img.shields.io/badge/Languages-19-7b61ff?style=for-the-badge)](#-languages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
@@ -25,13 +25,13 @@
 
 ## ✨ Overview
 
-**Netrunner VR** brings netrunning off flat menus and into the physical space around V. Built as a companion mod for [dariulone's Cyberpunk VR Port](https://github.com/dariulone/cyberpunk-vr-port), it bridges **Lua**, **REDscript**, **ArchiveXL**, and a dedicated **RED4ext C++20 native bridge** (`NetrunnerVRBreachInput`) while letting the base game continue to enforce all combat, RAM, timer, trap, and reward rules.
+**Netrunner VR** brings netrunning off flat menus and into the physical space around V. Built as a companion mod for [dariulone's Cyberpunk VR Port](https://github.com/dariulone/cyberpunk-vr-port), it bridges **Lua**, **REDscript**, **ArchiveXL**, and dedicated **RED4ext C++20 native plugins** (`NetrunnerVRBreachInput` and the experimental OpenXR `eye_gaze` bridge) while letting the base game continue to enforce all combat, RAM, timer, trap, and reward rules.
 
 | Feature | What It Does |
 | :--- | :--- |
-| **🎯 Radial Quickhack Wheel** | Opens at your support hand with radial tile selection, tactile haptics, RAM cost blink, cooldown sectors, upload queue, trace risk, and Overclock info. |
-| **👁️ Headset-Aligned Scanner & Dossier** | Re-aims scanning along your true headset gaze (fixing the ~13° asymmetric projection offset), pulses a stereo silhouette, and anchors a compact 3D dossier beside the target. |
-| **🔌 Physical Personal Link** | Pull the personal-link plug from V's left wrist, guide it into glowing access-point sockets with cable physics & haptics, and physically pull it out to reel it back in. |
+| **🎯 Radial & Automatic Quickhack Wheel** | Opens at your support hand (manually or automatically on target lock) with radial tile selection, tactile haptics, RAM cost blink, cooldown sectors, upload queue, trace risk, and Overclock info. Also includes a **Compact Classic Scanner** (62% native list) that activates automatically during camera/turret takeover with anti-clipping mesh masking. |
+| **👁️ Headset & Eye-Tracking Scanner + 3D Dossier** | Re-aims scanning along your true headset gaze (fixing the ~13° asymmetric projection offset) or experimental OpenXR eye tracking, pulses a stereo silhouette, and anchors a compact 3D dossier beside the target. |
+| **🔌 Physical Personal Link** | Pull the personal-link plug from V's left wrist, guide it into glowing access-point sockets with cable physics & haptics, and physically pull it out to reel it back in. Includes an optional experimental hand-off to *Personal Link Cable 1.9.0*. |
 | **🖐️ Touch-Operated Breach Protocol** | Projects the Kiroshi breach panel in 3D world space — touch cells directly with V's index finger, drag edges to move, grab corners to resize, and slide to adjust backdrop opacity. |
 
 ---
@@ -52,6 +52,7 @@
 
 - **RAM & Cooldown Arc:** Free RAM is shown in cyan, the selected hack's cost blinks red, spent RAM shows in dark red, and each tile displays a remaining cooldown sector.
 - **Telemetry Card:** Displays RAM/HP cost, Overclock state, lock reason, trace risk/progress, and upload queue.
+- **Automatic Wheel & Compact Classic Scanner:** Optional automatic wheel opens on hackable target lock at a configurable height; optional **Compact Classic Scanner** scales the vanilla quickhack list to 62% and engages automatically while controlling a camera or turret (temporarily hiding obstructing camera/turret meshes in VR).
 - **Handedness Aware:** Automatically swaps support hand, validation grip, and haptics when Cyberpunk VR Port is set to left-handed mode.
 
 ---
@@ -62,7 +63,7 @@
   <img src="docs/media/scanner-dossier.gif" alt="Compact 3D scanner dossier anchored next to a scanned target" width="760" />
 </p>
 
-- **True Gaze Aiming:** When `xr_asym_projection=1` is active, the vanilla scanner ray sits roughly 13° below your gaze. `scanner_aim.reds` selects the hackable target closest to the actual camera forward vector with subtle magnetism and line-of-sight checks.
+- **True Gaze Aiming & Experimental Eye Tracking:** When `xr_asym_projection=1` is active, the vanilla scanner ray sits roughly 13° below your gaze. `scanner_aim.reds` selects the hackable target closest to the actual camera forward vector with subtle magnetism and line-of-sight checks. When enabled with an eye-tracking OpenXR headset and the `eye_gaze` bridge, gaze direction drives scanner highlighting (and ~300 ms fixation switching in automatic wheel mode) with instant fallback to headset aim.
 - **Stereo Silhouette Outline:** Renders on the VR port's dedicated stereo outline layer (separate from the world green tint), pulsing white-to-blue on newly acquired targets and distinguishing civilians, police, hostiles, devices, and vehicles.
 - **Complete 3D Dossier:** Anchored in 3D next to the target without covering your view. Shows NPC role, rarity, threat, affiliation, health, attitude, NCPD bounties & crimes, abilities with icons, resistances/vulnerabilities, device state, or vehicle specs (manufacturer, years, power, mass, drivetrain). Non-hackable civilians also get a dossier, and *Night City Nemesis* dossiers remain preserved.
 
@@ -111,10 +112,10 @@ Download **one** archive from [GitHub Releases](https://github.com/Inturio/Cyber
 
 ### Requirements
 
-- **Cyberpunk 2077 (PC) v2.50** — `NetrunnerVRBreachInput.dll` verifies Cyberpunk 2.50 signatures before activating touch breach input.
-- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** by dariulone (`0.2.5.5` / `0.2.5.9` or `0.2.45`).
+- **Cyberpunk 2077 (PC) v2.50 / v2.51** — `NetrunnerVRBreachInput.dll` verifies executable signatures matching the compiled patch (`2.51` by default from source, or `2.50` with `-DNETRUNNER_GAME_PATCH=2.50`).
+- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** by dariulone (`0.2.7` / `0.2.5.9` / `0.2.5.5` or `0.2.45`).
 - **[Cyber Engine Tweaks (CET)](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.38.1)** *(required for the Main CET package)*.
-- **RED4ext**, **redscript**, and **ArchiveXL** (compatible with Cyberpunk 2.50).
+- **RED4ext**, **redscript**, **Codeware**, and **ArchiveXL** matching your game version.
 - **[Mod Settings](https://www.nexusmods.com/cyberpunk2077/mods/4885)** *(optional)* — exposes live in-game settings under **Settings → Mods → Netrunner VR**.
 
 ### Install Steps
@@ -134,10 +135,10 @@ Download **one** archive from [GitHub Releases](https://github.com/Inturio/Cyber
 
 With **Mod Settings** installed, open **Settings → Mods → Netrunner VR** to configure options live (no restart needed):
 
-- **Wheel opening zone:** *In front of the chest* (default) or *Anywhere*.
-- **Wheel size:** *Small* (`0.6`), *Medium* (`0.65`, default), or *Large* (`1.0`).
-- **Switch targets with the stick:** Enable/disable left-stick target cycling while the wheel is open.
-- **Freeze world:** Pause world simulation during the VR Breach Protocol minigame (`false` by default).
+- **Quickhack wheel:** *Compact classic scanner*, *Automatic wheel in scanner*, *Automatic wheel height* (*High* / *Middle* / *Low*), *Wheel opening zone* (*In front of the chest* / *Anywhere*), *Wheel size* (*Small* `0.6` / *Medium* `0.65` / *Large* `1.0`).
+- **Targeting:** *Switch targets with the stick*, *Eye tracking in the scanner* (experimental, off by default).
+- **Breach minigame:** *Freeze world* (`false` by default).
+- **Personal link:** *Personal Link Cable hand-off* (experimental, off by default).
 
 Without Mod Settings, edit `settings.lua` in your Lua folder (`bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/settings.lua` or the legacy path) and restart the game.
 
@@ -162,9 +163,10 @@ All HUD strings, Breach Protocol prompts, and Mod Settings labels automatically 
 │   └── red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR/
 │                                        # Lua runtime modules (compatible with CET & 0.2.45 via vr_api.lua)
 ├── native/
-│   └── breach_input/                    # C++20 RED4ext plugin (NetrunnerVRBreachInput.dll)
+│   ├── breach_input/                    # C++20 RED4ext plugin (NetrunnerVRBreachInput.dll, 2.50 & 2.51)
+│   └── eye_gaze/                        # C++20 RED4ext + OpenXR API layer for experimental scanner eye tracking
 ├── tools/                               # Entity builders, socket bezel generator & ArchiveXL localization pipeline
-├── tests/                               # 9 headless Lua unit test suites (Fengari / Node)
+├── tests/                               # 12 headless Lua unit test suites (Fengari / Node) + 2 C++ eye-gaze tests
 ├── prototypes/                          # Diagnostic link probe & early personal-link experiments
 └── docs/
     ├── README.fr.md                     # French documentation
@@ -175,21 +177,23 @@ All HUD strings, Breach Protocol prompts, and Mod Settings labels automatically 
 
 ## 🛠️ Building from Source
 
-### 1. Native RED4ext Plugin (`NetrunnerVRBreachInput.dll`)
+### 1. Native RED4ext Plugins (`native/breach_input` & `native/eye_gaze`)
 
-Requires **MSVC (Visual Studio 2022+ x64)**, **CMake ≥ 3.21**, and a local checkout of **[RED4ext.SDK](https://github.com/WopsS/RED4ext.SDK)** with Cyberpunk 2.50 support (`5246e65` or compatible).
+Requires **MSVC (Visual Studio 2022+ x64)**, **CMake ≥ 3.21**, and a local checkout of **[RED4ext.SDK](https://github.com/WopsS/RED4ext.SDK)** matching your target game patch (default: Cyberpunk `2.51` with SDK `b7dcc7406965258dcf65539e6a753c4b910b94e6`; pass `-DNETRUNNER_GAME_PATCH=2.50` with SDK `5246e65` for Cyberpunk `2.50`). For `native/eye_gaze`, also pass `-DOPENXR_INCLUDE` pointing to the OpenXR SDK `include` folder.
 
 ```powershell
 cmake -S native/breach_input -B build/breach_input -G "Visual Studio 17 2022" -A x64 `
   -DRED4EXT_SDK="C:/path/to/RED4ext.SDK"
 cmake --build build/breach_input --config Release
-```
 
-The compiled DLL is output to `build/breach_input/Release/NetrunnerVRBreachInput.dll` (install target: `red4ext/plugins/NetrunnerVRBreachInput/`).
+cmake -S native/eye_gaze -B build/eye_gaze -G "Visual Studio 17 2022" -A x64 `
+  -DRED4EXT_SDK="C:/path/to/RED4ext.SDK" -DOPENXR_INCLUDE="C:/path/to/OpenXR-SDK/include"
+cmake --build build/eye_gaze --config Release
+```
 
 ### 2. Running the Lua Test Suite
 
-The 9 test suites run offline using `fengari-node-cli` (Lua 5.3 on Node.js) with mocked game/VR-port APIs:
+The 12 Lua test suites run offline using `fengari-node-cli` (Lua 5.3 on Node.js) with mocked game/VR-port APIs:
 
 ```powershell
 # Example using a local fengari-node-cli install
@@ -201,6 +205,9 @@ node $cli tests/netrunner_breach_test.lua $mod
 node $cli tests/netrunner_wrist_test.lua $mod
 node $cli tests/netrunner_reticle_test.lua $mod
 node $cli tests/netrunner_target_details_test.lua $mod
+node $cli tests/netrunner_device_view_test.lua $mod
+node $cli tests/netrunner_personal_link_compat_test.lua $mod
+node $cli tests/netrunner_personal_link_wheel_test.lua $mod
 node $cli tests/netrunner_cet_test.lua $mod
 node $cli tests/netrunner_locale_test.lua $mod
 node $cli tests/personal_link_test.lua $mod

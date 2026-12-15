@@ -18,7 +18,7 @@
 
 ## ✨ Présentation
 
-**Netrunner VR** transpose l’interface de netrunner hors des menus plats, directement dans l’espace 3D autour de V. Conçu comme mod compagnon du [port VR de dariulone](https://github.com/dariulone/cyberpunk-vr-port), il combine **Lua**, **REDscript**, **ArchiveXL** et une passerelle native **RED4ext C++20** (`NetrunnerVRBreachInput`), tout en laissant au jeu de base le contrôle total des règles, du coût en RAM, des chronos, des pièges et des récompenses.
+**Netrunner VR** transpose l’interface de netrunner hors des menus plats, directement dans l’espace 3D autour de V. Conçu comme mod compagnon du [port VR de dariulone](https://github.com/dariulone/cyberpunk-vr-port), il combine **Lua**, **REDscript**, **ArchiveXL** et des passerelles natives **RED4ext C++20** (`NetrunnerVRBreachInput` et le pont OpenXR expérimental `eye_gaze`), tout en laissant au jeu de base le contrôle total des règles, du coût en RAM, des chronos, des pièges et des récompenses.
 
 ### 1. Roue de quickhacks à la main
 <p align="center">
@@ -33,6 +33,7 @@
 
 - **Jauge de RAM et recharge :** RAM libre en cyan, coût du hack sélectionné clignotant en rouge, RAM dépensée en rouge sombre, secteur de recharge sur chaque tuile.
 - **Carte télémétrique :** coût RAM/PV, état d’Overclock, motif de blocage, risque/progression du traçage et file d’attente.
+- **Roue automatique & scanner classique compact :** option de roue automatique à hauteur réglable à l’acquisition d’une cible piratable, et option **Scanner classique compact** (liste native à 62 %, activée automatiquement en prise de contrôle d’une caméra ou d’une tourelle avec masquage anti-clipping des maillages de l’appareil).
 - **Mode gaucher :** suit automatiquement le réglage gaucher du port VR.
 
 ### 2. Visée du scanner & fiche de cible en 3D
@@ -40,7 +41,7 @@
   <img src="media/scanner-dossier.gif" alt="Fiche de scanner 3D à côté de la cible" width="760" />
 </p>
 
-- **Visée alignée sur le regard :** compense le décalage d’environ 13° dû à la projection asymétrique (`xr_asym_projection=1`) grâce à une sélection sur l’axe réel de la caméra avec aimantation légère et contrôle de ligne de vue.
+- **Visée alignée sur le regard & suivi oculaire expérimental :** compense le décalage d’environ 13° dû à la projection asymétrique (`xr_asym_projection=1`) grâce à une sélection sur l’axe réel de la caméra avec aimantation légère et contrôle de ligne de vue. Avec le pont OpenXR `eye_gaze` et un casque compatible, le suivi oculaire optionnel pilote le surlignage dans le scanner (et la fixation ~300 ms en roue automatique), avec repli immédiat sur la visée au casque.
 - **Contour stéréo :** affiché sur la couche dédiée du port VR (séparée du filtre vert du décor), avec pulsation blanc/bleu et distinction civils, police, hostiles, appareils et véhicules.
 - **Fiche complète 3D :** nom, rôle, rareté, menace, affiliation, santé, primes NCPD, capacités avec icônes, résistances/vulnérabilités, état d’appareil ou fiche technique de véhicule (constructeur, années, puissance, masse, transmission). Compatible avec *Night City Nemesis*.
 
@@ -52,6 +53,7 @@
 1. Main droite libre, approchez la paume du poignet gauche de V et serrez le **grip droit** pour saisir la fiche entre le pouce et l’index.
 2. Approchez la fiche de la prise scintillante d’un terminal compatible ; maintenez brièvement quand elle s’aligne et vibre pour lancer la connexion.
 3. Après fermeture du panneau, saisissez la fiche exposée et **tirez-la dans son axe** pour débrancher, puis relâchez pour qu’elle s’enroule dans le poignet.
+4. *(Optionnel)* Relais expérimental vers *Personal Link Cable 1.9.0* pour les appareils compatibles dépourvus de protocole d’intrusion standard.
 
 ### 4. Protocole d’intrusion tactile en scène
 <p align="center">
@@ -74,14 +76,14 @@ Choisissez **une seule archive** depuis [GitHub Releases](https://github.com/Int
 
 | Archive | Port VR ciblé | Chemin Lua | Notes |
 | :--- | :--- | :--- | :--- |
-| **`Netrunner-VR-0.2.5.5-CET.zip`** *(Principale)* | **Port VR Rust `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Nécessite **Cyber Engine Tweaks** standalone (testé sur Quest 3 avec Cyberpunk 2.50 & CET 1.38.1). |
+| **`Netrunner-VR-V1.0.1.zip`** *(Principale)* | **Port VR Rust `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Nécessite **Cyber Engine Tweaks** standalone (testé sur Quest 3 avec Cyberpunk 2.50 & CET 1.38.1). |
 | **`Netrunner-VR.zip`** *(Legacy)* | **Port VR `0.2.45`** | `red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR/` | Utilise l’hôte Lua intégré au port `0.2.45`. |
 
 ### Prérequis
-- **Cyberpunk 2077 (PC) v2.50** (requis par `NetrunnerVRBreachInput.dll`).
-- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** (`0.2.5.5` / `0.2.5.9` ou `0.2.45`).
+- **Cyberpunk 2077 (PC) v2.50 / v2.51** (`NetrunnerVRBreachInput.dll` cible `2.51` par défaut depuis les sources ou `2.50` avec `-DNETRUNNER_GAME_PATCH=2.50`).
+- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** (`0.2.7` / `0.2.5.9` / `0.2.5.5` ou `0.2.45`).
 - **[Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.38.1)** *(pour la version principale CET)*.
-- **RED4ext**, **redscript** et **ArchiveXL** pour Cyberpunk 2.50.
+- **RED4ext**, **redscript**, **Codeware** et **ArchiveXL** compatibles avec votre version du jeu.
 - **[Mod Settings](https://www.nexusmods.com/cyberpunk2077/mods/4885)** *(facultatif)* pour régler les options en jeu (**Réglages → Mods → Netrunner VR**).
 
 ### Étapes
@@ -98,7 +100,7 @@ Choisissez **une seule archive** depuis [GitHub Releases](https://github.com/Int
 ## 🌍 Langues & Compilation
 
 - **19 langues supportées** automatiquement selon la langue d’affichage du jeu (`en-us`, `fr-fr`, `ar-ar`, `cz-cz`, `de-de`, `es-es`, `es-mx`, `hu-hu`, `it-it`, `jp-jp`, `kr-kr`, `pl-pl`, `pt-br`, `ru-ru`, `th-th`, `tr-tr`, `ua-ua`, `zh-cn`, `zh-tw`).
-- Les instructions de compilation C++ (`native/breach_input/`) et d’exécution des 9 suites de tests Lua (`tests/`) sont détaillées dans le [README principal](../README.md#-building-from-source).
+- Les instructions de compilation C++ (`native/breach_input/` et `native/eye_gaze/`) et d’exécution des 12 suites de tests Lua (`tests/`) sont détaillées dans le [README principal](../README.md#-building-from-source).
 
 ---
 

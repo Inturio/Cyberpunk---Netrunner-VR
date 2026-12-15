@@ -15,6 +15,7 @@ local function W(name)
     if k == "SetTintColor" then return function(self, c) self.color = c end end
     if k == "SetText" then return function(self, t) self.text = t end end
     if k == "SetScale" then return function(self, s) self.scale = s end end
+    if k == "GetScale" then return function(self) return rawget(self, "scale") or { X = 1, Y = 1 } end end
     if k == "SetMargin" then return function(self, m) self.margin = m end end
     if k == "GetSize" then return function() return { X = 2296, Y = 2480 } end end
     return function() end end })
@@ -57,5 +58,17 @@ assert(r:aim(lockedPoint, true, "locked", 0.5, true))
 assert(not r.marker.visible and anchored.w == 0 and cross.opacity == 0)
 assert(r:aim(lockedPoint, true, "locked", 1/60) and r.marker.scale.X == 0.72)
 assert(not r:aim(nil, false, "free") and cross.opacity == 1)
+local panel = W("quickhacks")
+local panelController = { GetRootWidget = function() return panel end }
+assert(r:update(panelController, {}) and panel.opacity == 0)
+r:compact(panelController)
+assert(panel.scale.X == 0.62 and panel.opacity == 1)
+r:compact(panelController)
+assert(panel.scale.X == 0.62)
+local replacement = W("replacement")
+r:compact({ GetRootWidget = function() return replacement end })
+assert(panel.scale.X == 1 and replacement.scale.X == 0.62)
+r:restoreCompact()
+assert(replacement.scale.X == 1)
 r:shutdown()
 print("OK - reticle marker styles and restores the stock crosshair")
