@@ -302,6 +302,14 @@ package.loaded.target_details = {
     hide = function() detailsTarget, detailsLocked = nil, nil end,
     shutdown = function() detailsClosed = true end,
 }
+local hackIndicator, hackIndicatorClosed
+package.loaded.hack_indicator = {
+    update = function(owner, visible)
+        assert(owner == player)
+        hackIndicator = visible
+    end,
+    shutdown = function() hackIndicatorClosed = true end,
+}
 package.loaded.reticle = {
     new = function() return {
         update = function(_, _, view) reticleView = view end,
@@ -1102,7 +1110,19 @@ check("an unavailable gaze REDscript method keeps headset aim working", function
     assert(gazeReadCount == 1 and aimTarget == 117 and #sent == 0)
 end)
 
+-- The hacks above the target outlive the scanner and the wheel; only a menu hides them.
+panelOpen, vision = false, 0
+tick(false)
+assert(hackIndicator == true)
+events.onOverlayOpen()
+tick(false)
+assert(hackIndicator == false)
+events.onOverlayClose()
+tick(false)
+assert(hackIndicator == true)
+
 events.onShutdown()
+assert(hackIndicatorClosed)
 assert(detailsClosed and detailsTarget == nil and linkShutdown)
 assert(breachCloses > 1)
 realPrint(("OK - %d scénarios de roue radiale et validation au grip"):format(checks))
