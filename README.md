@@ -6,10 +6,10 @@
 
 **Hand-operated quickhacks, a headset-aligned 3D scanner, a physical wrist personal link, and touch-operated Breach Protocol for Cyberpunk 2077 VR.**
 
-[![Cyberpunk 2077](https://img.shields.io/badge/Cyberpunk%202077-2.50%20%7C%202.51-fcee09?style=for-the-badge&logoColor=black)](https://www.cyberpunk.net/)
+[![Cyberpunk 2077](https://img.shields.io/badge/Cyberpunk%202077-2.51-fcee09?style=for-the-badge&logoColor=black)](https://www.cyberpunk.net/)
 [![Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-39733-da8e35?style=for-the-badge)](https://www.nexusmods.com/cyberpunk2077/mods/39733)
-[![VR Port](https://img.shields.io/badge/Cyberpunk%20VR%20Port-0.2.7%20%7C%200.2.5.9%20%7C%200.2.45-00f0ff?style=for-the-badge)](https://github.com/dariulone/cyberpunk-vr-port)
-[![CET](https://img.shields.io/badge/CET-1.38.1-ff2a6d?style=for-the-badge)](https://github.com/maximegmd/CyberEngineTweaks)
+[![VR Port](https://img.shields.io/badge/Cyberpunk%20VR%20Port-0.3.0-00f0ff?style=for-the-badge)](https://github.com/dariulone/cyberpunk-vr-port)
+[![CET](https://img.shields.io/badge/CET-1.39.2-ff2a6d?style=for-the-badge)](https://github.com/maximegmd/CyberEngineTweaks)
 [![Languages](https://img.shields.io/badge/Languages-19-7b61ff?style=for-the-badge)](#-languages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
 
@@ -51,6 +51,7 @@
 5. **Target cycling:** While the wheel is open, push the **left stick down** to cycle to the visible target on the right, or **up** to cycle left.
 
 - **RAM & Cooldown Arc:** Free RAM is shown in cyan, the selected hack's cost blinks red, spent RAM shows in dark red, and each tile displays a remaining cooldown sector.
+- **Quickhack Queue Above the Target:** The active hack fills as it uploads, with up to three queued hacks beside it, as in the base game. It stays visible after the scanner closes.
 - **Telemetry Card:** Displays RAM/HP cost, Overclock state, lock reason, trace risk/progress, and upload queue.
 - **Automatic Wheel & Compact Classic Scanner:** Optional automatic wheel opens on hackable target lock at a configurable height; optional **Compact Classic Scanner** scales the vanilla quickhack list to 62% and engages automatically while controlling a camera or turret (temporarily hiding obstructing camera/turret meshes in VR).
 - **Handedness Aware:** Automatically swaps support hand, validation grip, and haptics when Cyberpunk VR Port is set to left-handed mode.
@@ -91,6 +92,7 @@
 - **Direct Finger Input:** Connecting via the physical personal link opens the red Kiroshi panel directly in 3D space at arm's reach while the world stays live (no flat fullscreen takeover). Touch a lit cell with V's **index finger**, then pull your finger back before touching the next cell.
 - **Reposition, Resize & Opacity:** Grab any **edge** to move the panel, any **corner** to resize it, or slide a finger along the **Backdrop** control to adjust opacity in 10% increments (persisted across connections in the session).
 - **World Clearance & Native Rules:** Checks world collisions so the panel shifts out of obstructed vending signs/walls; if completely blocked, the plug releases safely. All legal moves, timers, traps, sequences, and rewards remain strictly governed by the game's native controller via `NetrunnerVRBreachInput.dll`.
+- **Hands Can Leave the Panel:** Putting the controllers down or losing tracking no longer closes the panel. Touch input resumes when your hands return.
 - **Optional Freeze World:** Toggle **Freeze World** in Mod Settings to pause surrounding world simulation while keeping hand tracking, panel controls, and the breach timer active.
 
 <p align="center">
@@ -103,19 +105,19 @@
 
 ### Which Version Should I Download?
 
-Download **one** archive from [GitHub Releases](https://github.com/Inturio/Cyberpunk---Netrunner-VR/releases) or the [Nexus Mods page](https://www.nexusmods.com/cyberpunk2077/mods/39733) depending on your Cyberpunk VR Port version:
+Download **one** archive from [GitHub Releases](https://github.com/Inturio/Cyberpunk---Netrunner-VR/releases) or the [Nexus Mods page](https://www.nexusmods.com/cyberpunk2077/mods/39733) depending on your Cyberpunk 2077 version:
 
 | Package | Target VR Port | Lua Host Path | Notes |
 | :--- | :--- | :--- | :--- |
-| **`Netrunner-VR-V1.0.1.zip`** *(Main)* | **Rust VR Port `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Requires standalone **Cyber Engine Tweaks**. Tested on Quest 3 with Cyberpunk 2.50 & CET 1.38.1. |
-| **`Netrunner-VR.zip`** *(Legacy)* | **VR Port `0.2.45`** | `red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR/` | Uses VR Port `0.2.45`'s built-in Lua host. |
+| **`Netrunner-VR-1.3.0.zip`** *(Main)* | **VR Port `0.3.0`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | For Cyberpunk 2077 **2.51**. Requires **Cyber Engine Tweaks**. |
+| **Version `1.2.0`** | **VR Port `0.2.8.5`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | For Cyberpunk 2077 **2.50**. Available on [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/39733?tab=files). |
 
 ### Requirements
 
-- **Cyberpunk 2077 (PC) v2.50 / v2.51** — `NetrunnerVRBreachInput.dll` verifies executable signatures matching the compiled patch (`2.51` by default from source, or `2.50` with `-DNETRUNNER_GAME_PATCH=2.50`).
-- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** by dariulone (`0.2.7` / `0.2.5.9` / `0.2.5.5` or `0.2.45`).
-- **[Cyber Engine Tweaks (CET)](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.38.1)** *(required for the Main CET package)*.
-- **RED4ext**, **redscript**, **Codeware**, and **ArchiveXL** matching your game version.
+- **Cyberpunk 2077 (PC) v2.51** — `NetrunnerVRBreachInput.dll` verifies executable signatures matching the compiled patch (`2.51` by default from source, or `2.50` with `-DNETRUNNER_GAME_PATCH=2.50`).
+- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** by dariulone (tested with `0.3.0`).
+- **[Cyber Engine Tweaks (CET)](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.39.2)** `1.39.2` or later.
+- **RED4ext** `1.32.0` or later, **redscript**, **ArchiveXL** `1.29.0` or later, and **Codeware** `1.22.0` or later. Without Codeware, redscript compilation fails.
 - **[Mod Settings](https://www.nexusmods.com/cyberpunk2077/mods/4885)** *(optional)* — exposes live in-game settings under **Settings → Mods → Netrunner VR**.
 
 ### Install Steps
@@ -166,7 +168,7 @@ All HUD strings, Breach Protocol prompts, and Mod Settings labels automatically 
 │   ├── breach_input/                    # C++20 RED4ext plugin (NetrunnerVRBreachInput.dll, 2.50 & 2.51)
 │   └── eye_gaze/                        # C++20 RED4ext + OpenXR API layer for experimental scanner eye tracking
 ├── tools/                               # Entity builders, socket bezel generator & ArchiveXL localization pipeline
-├── tests/                               # 12 headless Lua unit test suites (Fengari / Node) + 2 C++ eye-gaze tests
+├── tests/                               # 13 headless Lua unit test suites (Fengari / Node) + 2 C++ eye-gaze tests
 ├── prototypes/                          # Diagnostic link probe & early personal-link experiments
 └── docs/
     ├── README.fr.md                     # French documentation
@@ -193,7 +195,7 @@ cmake --build build/eye_gaze --config Release
 
 ### 2. Running the Lua Test Suite
 
-The 12 Lua test suites run offline using `fengari-node-cli` (Lua 5.3 on Node.js) with mocked game/VR-port APIs:
+The 13 Lua test suites run offline using `fengari-node-cli` (Lua 5.3 on Node.js) with mocked game/VR-port APIs:
 
 ```powershell
 # Example using a local fengari-node-cli install
@@ -202,6 +204,7 @@ $mod = "NetrunnerVRPrototype/red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR"
 
 node $cli tests/netrunner_vr_test.lua $mod
 node $cli tests/netrunner_breach_test.lua $mod
+node $cli tests/netrunner_hack_indicator_test.lua $mod
 node $cli tests/netrunner_wrist_test.lua $mod
 node $cli tests/netrunner_reticle_test.lua $mod
 node $cli tests/netrunner_target_details_test.lua $mod
@@ -227,7 +230,7 @@ node $cli tests/personal_link_probe_test.lua prototypes/personal-link-probe/red4
 ## 🐛 Troubleshooting
 
 - **Wheel does not appear:** Confirm the scanner is open and locked onto a hackable target, try clicking the support grip in front of your chest, and verify both the VR port and REDscript compiled cleanly.
-- **Breach panel does not open in 3D:** Ensure the terminal has a native personal-link socket, and verify `NetrunnerVRBreachInput.dll`, `zz_NetrunnerVR_BreachWorld.archive`, and `zz_NetrunnerVR_BreachSurface.archive` are installed on Cyberpunk 2.50.
+- **Breach panel does not open in 3D:** Ensure the terminal has a native personal-link socket, and verify `NetrunnerVRBreachInput.dll`, `zz_NetrunnerVR_BreachWorld.archive`, and `zz_NetrunnerVR_BreachSurface.archive` are installed on Cyberpunk 2.51.
 - **Reporting a bug:** Check `NetrunnerVR.log` inside your active Lua mod folder and include your Cyberpunk 2077 version, VR Port version, CET version, headset/controllers, and reproduction steps.
 - **Uninstalling:** Close Cyberpunk 2077 and remove only the files listed in the archive you installed (do not remove shared frameworks like RED4ext, ArchiveXL, CET, or Cyberpunk VR Port).
 

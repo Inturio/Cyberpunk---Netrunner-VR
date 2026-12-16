@@ -32,6 +32,7 @@
 5. **Changement de cible :** roue ouverte, poussez le **stick gauche vers le bas** pour passer à la cible à droite, ou **vers le haut** pour celle à gauche.
 
 - **Jauge de RAM et recharge :** RAM libre en cyan, coût du hack sélectionné clignotant en rouge, RAM dépensée en rouge sombre, secteur de recharge sur chaque tuile.
+- **File de hacks au-dessus de la cible :** le hack en cours se remplit pendant l’envoi, avec jusqu’à trois hacks en attente à côté, comme dans le jeu d’origine. Elle reste visible après la fermeture du scanner.
 - **Carte télémétrique :** coût RAM/PV, état d’Overclock, motif de blocage, risque/progression du traçage et file d’attente.
 - **Roue automatique & scanner classique compact :** option de roue automatique à hauteur réglable à l’acquisition d’une cible piratable, et option **Scanner classique compact** (liste native à 62 %, activée automatiquement en prise de contrôle d’une caméra ou d’une tourelle avec masquage anti-clipping des maillages de l’appareil).
 - **Mode gaucher :** suit automatiquement le réglage gaucher du port VR.
@@ -76,14 +77,14 @@ Choisissez **une seule archive** depuis [GitHub Releases](https://github.com/Int
 
 | Archive | Port VR ciblé | Chemin Lua | Notes |
 | :--- | :--- | :--- | :--- |
-| **`Netrunner-VR-V1.0.1.zip`** *(Principale)* | **Port VR Rust `0.2.5.5` / `0.2.5.9+`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Nécessite **Cyber Engine Tweaks** standalone (testé sur Quest 3 avec Cyberpunk 2.50 & CET 1.38.1). |
-| **`Netrunner-VR.zip`** *(Legacy)* | **Port VR `0.2.45`** | `red4ext/plugins/cyberpunkvrport/lua/NetrunnerVR/` | Utilise l’hôte Lua intégré au port `0.2.45`. |
+| **`Netrunner-VR-1.3.0.zip`** *(Principale)* | **Port VR `0.3.0`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Pour Cyberpunk 2077 **2.51**. Nécessite **Cyber Engine Tweaks**. |
+| **Version `1.2.0`** | **Port VR `0.2.8.5`** | `bin/x64/plugins/cyber_engine_tweaks/mods/NetrunnerVR/` | Pour Cyberpunk 2077 **2.50**. Disponible sur [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/39733?tab=files). |
 
 ### Prérequis
-- **Cyberpunk 2077 (PC) v2.50 / v2.51** (`NetrunnerVRBreachInput.dll` cible `2.51` par défaut depuis les sources ou `2.50` avec `-DNETRUNNER_GAME_PATCH=2.50`).
-- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** (`0.2.7` / `0.2.5.9` / `0.2.5.5` ou `0.2.45`).
-- **[Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.38.1)** *(pour la version principale CET)*.
-- **RED4ext**, **redscript**, **Codeware** et **ArchiveXL** compatibles avec votre version du jeu.
+- **Cyberpunk 2077 (PC) v2.51** (`NetrunnerVRBreachInput.dll` cible `2.51` par défaut depuis les sources ou `2.50` avec `-DNETRUNNER_GAME_PATCH=2.50`).
+- **[Cyberpunk VR Port](https://www.nexusmods.com/cyberpunk2077/mods/30093)** (testé avec la `0.3.0`).
+- **[Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks/releases/tag/v1.39.2)** `1.39.2` ou plus récent.
+- **RED4ext** `1.32.0` ou plus récent, **redscript**, **ArchiveXL** `1.29.0` ou plus récent et **Codeware** `1.22.0` ou plus récent. Sans Codeware, la compilation redscript échoue.
 - **[Mod Settings](https://www.nexusmods.com/cyberpunk2077/mods/4885)** *(facultatif)* pour régler les options en jeu (**Réglages → Mods → Netrunner VR**).
 
 ### Étapes
@@ -100,7 +101,7 @@ Choisissez **une seule archive** depuis [GitHub Releases](https://github.com/Int
 ## 🌍 Langues & Compilation
 
 - **19 langues supportées** automatiquement selon la langue d’affichage du jeu (`en-us`, `fr-fr`, `ar-ar`, `cz-cz`, `de-de`, `es-es`, `es-mx`, `hu-hu`, `it-it`, `jp-jp`, `kr-kr`, `pl-pl`, `pt-br`, `ru-ru`, `th-th`, `tr-tr`, `ua-ua`, `zh-cn`, `zh-tw`).
-- Les instructions de compilation C++ (`native/breach_input/` et `native/eye_gaze/`) et d’exécution des 12 suites de tests Lua (`tests/`) sont détaillées dans le [README principal](../README.md#-building-from-source).
+- Les instructions de compilation C++ (`native/breach_input/` et `native/eye_gaze/`) et d’exécution des 13 suites de tests Lua (`tests/`) sont détaillées dans le [README principal](../README.md#-building-from-source).
 
 ---
 

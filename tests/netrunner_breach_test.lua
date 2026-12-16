@@ -418,6 +418,15 @@ frame(nil, "parked")
 worldRunning, tip = true, at(2350, 1300, 0.045)
 opening()
 assert(stable())
+-- Controllers resting on the player's lap can sleep while the grid is being read.
+tracking = false
+for _ = 1, 120 do
+    assert(frame(0.5) and shown and render and modelStarted and disconnects == 5,
+        "an open grid waits for the hands to come back")
+end
+tracking, tip = true, at(2350, 1300, 0.003)
+assert(frame() and disconnects == 5, "a hand that returns past a button must withdraw before it can press")
+tip = at(2350, 1300, 0.045)
 frame()
 tip = at(2350, 1300, 0.003)
 assert(not frame() and not modelStarted and disconnects == 6 and finishes == 1, "touching Disconnect cancels a live grid")
@@ -476,6 +485,10 @@ freezeWorld = false
 assert(frame() and not worldFrozen, "turning the setting off releases its dilation immediately")
 freezeWorld = true
 assert(frame() and worldFrozen, "the option can be applied on an already opened panel")
+tracking = false
+assert(frame(2) and frame(2) and worldFrozen, "the world stays frozen while the hands are away")
+tracking = true
+assert(frame() and worldFrozen)
 local sliderX = require("breach_panel").sliderX
 grip = 0.8
 tip = at(sliderX, 850, 0.045)

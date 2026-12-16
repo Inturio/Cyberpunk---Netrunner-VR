@@ -5,6 +5,7 @@ local Locale = require("locale")
 local Wrist = require("wrist")
 local Reticle = require("reticle")
 local TargetDetails = require("target_details")
+local HackIndicator = require("hack_indicator")
 local TargetLock = require("target_lock")
 local ExternalWheel = require("personal_link_wheel")
 -- The physical personal link lives in its own modules; the HUD keeps working without them.
@@ -975,6 +976,15 @@ registerForEvent("onUpdate", function(elapsed)
             Breach.update(Game.GetPlayer(), elapsed, Link.breachDevice(), Link.breachPhase(), settings.freezeWorld)
         end
     end
+    if HackIndicator then
+        local ok, err = pcall(HackIndicator.update, Game.GetPlayer(),
+            not overlayOpen and Native.GetVRSharedSlot(menuModeSlot) == 0, elapsed)
+        if not ok then
+            log("Indicateur de hack indisponible · " .. tostring(err))
+            pcall(HackIndicator.shutdown, Game.GetPlayer())
+            HackIndicator = nil
+        end
+    end
     if disabled then return end
     local ok, err = pcall(update, elapsed)
     if not ok then
@@ -1011,6 +1021,7 @@ registerForEvent("onShutdown", function()
     pcall(function() reticle:hide() end)
     pcall(hideTargetDetails)
     pcall(TargetDetails.shutdown)
+    if HackIndicator then pcall(HackIndicator.shutdown, Game.GetPlayer()) end
     if Breach then pcall(Breach.shutdown, Link and Link.breachDevice()) end
     if Link then pcall(Link.shutdown) end
 end)

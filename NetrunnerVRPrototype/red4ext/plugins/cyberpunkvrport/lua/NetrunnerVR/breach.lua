@@ -8,7 +8,7 @@ local Breach = {}
 local asset = "netrunnervr\\breach\\surface.ent"
 local modelAsset = "netrunnervr\\breach\\controller.ent"
 local press, release, through = 0.005, 0.028, -0.030
-local setupLimit, trackingLimit, confirmLimit = 4.5, 0.9, 0.55
+local setupLimit, trackingNotice, confirmLimit = 4.5, 0.9, 0.55
 local sceneStability = 0.12
 local attachLimit, warmupLimit, readInterval = 6, 4, 0.05
 local clearanceInterval, clearanceLimit = 0.28, 0.90
@@ -957,10 +957,19 @@ local function update(player, elapsed, device, phase, freezeWorld)
         if surface.shown then setBacking(surface, sceneReady) end
     end
     local tracked = hasTip or (current.drag and hands[current.drag.hand])
-    current.trackingLoss = tracked and 0 or (current.trackingLoss or 0) + elapsed
-    if current.covered and current.trackingLoss > trackingLimit then
-        stop("suivi des index interrompu")
-        return false
+    if tracked then
+        if current.handsAway then
+            spdlog.info(("Mini-jeu · mains de nouveau suivies · %.1f s"):format(current.trackingLoss))
+        end
+        current.trackingLoss, current.handsAway = 0, nil
+    else
+        -- Controllers sleep or leave the cameras' view while the player studies the grid. Keep it open:
+        -- touched() already makes a returning finger withdraw before it can press.
+        current.trackingLoss = (current.trackingLoss or 0) + elapsed
+        if current.covered and not current.handsAway and current.trackingLoss > trackingNotice then
+            current.handsAway = true
+            spdlog.info("Mini-jeu · mains non suivies, panneau conservé")
+        end
     end
     if current.covered then
         current.sceneLoss = sceneReady and 0 or (current.sceneLoss or 0) + elapsed
